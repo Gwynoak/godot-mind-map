@@ -190,12 +190,20 @@ static func base_angle(index: int, parents: PackedInt32Array, angles: PackedFloa
 
 
 ## Recomputes positions and incoming angles (top-down) from the fan data in
-## [param layout], applying manual [param overrides]:
-## index -> Vector2(angle relative to the parent's base angle, distance from the parent).
-## Because every child is placed relative to its parent's incoming link, moving
-## a node swings its whole subtree rigidly, and the clockwise order inside the
-## subtree never changes.
-static func place(layout: Dictionary, children: Array[PackedInt32Array], overrides: Dictionary = {}) -> void:
+## [param layout].
+##
+## Free mode ([param zones] false): [param overrides] maps index ->
+## Vector2(angle relative to the parent's base angle, distance) and replaces the
+## node's auto values. Moving a node swings its whole subtree rigidly, and the
+## clockwise order inside the subtree never changes.
+##
+## Zones mode ([param zones] true): every child sits at the centre of its zone
+## (its auto sector), turned by the parent's fan rotation ([param rotations]:
+## parent index -> radians). Only the distance of an override is used.
+## [param rel_overrides] (index -> relative angle) replaces a child's zone
+## centre, which is used while previewing a drag.
+static func place(layout: Dictionary, children: Array[PackedInt32Array], overrides: Dictionary = {},
+		rotations: Dictionary = {}, zones: bool = false, rel_overrides: Dictionary = {}) -> void:
 	var parents: PackedInt32Array = layout["parents"]
 	var rel: PackedFloat32Array = layout["rel_angles"]
 	var dist: PackedFloat32Array = layout["distances"]
@@ -209,10 +217,18 @@ static func place(layout: Dictionary, children: Array[PackedInt32Array], overrid
 		positions[0] = Vector2.ZERO
 		for v: int in bfs_order(children):
 			var base: float = base_angle(v, parents, angles)
+			if zones:
+				base += float(rotations.get(v, 0.0))
 			for c: int in children[v]:
 				var a: float = base + rel[c]
 				var d: float = dist[c]
-				if overrides.has(c):
+				if zones:
+					if rel_overrides.has(c):
+						a = base + float(rel_overrides[c])
+					if overrides.has(c):
+						var oz: Vector2 = overrides[c]
+						d = oz.y
+				elif overrides.has(c):
 					var o: Vector2 = overrides[c]
 					a = base + o.x
 					d = o.y
@@ -220,6 +236,63 @@ static func place(layout: Dictionary, children: Array[PackedInt32Array], overrid
 				positions[c] = positions[v] + Vector2.from_angle(a) * d
 	layout["positions"] = positions
 	layout["angles"] = angles
+
+
+## Angular span of a parent's fan: all the way round for the root, forward
+## FAN_SPAN for every other node.
+static func fan_span(index: int, parents: PackedInt32Array) -> float:
+	return TAU if parents[index] < 0 else FAN_SPAN
+
+
+## Zone centres (relative to the parent's rotated base angle) when the children
+## of [param parent] are in [param order]. Each child keeps its own zone width
+## (its auto sector), so zones are sized by subtree. Returns child index -> centre.
+static func zone_centers(layout: Dictionary, parent: int, order: PackedInt32Array) -> Dictionary:
+	var parents: PackedInt32Array = layout["parents"]
+	var sectors: PackedFloat32Array = layout["sectors"]
+	var span: float = fan_span(parent, parents)
+	var cursor: float = -span * 0.5
+	var out: Dictionary = {}
+	for c: int in order:
+		out[c] = cursor + sectors[c] * 0.5
+		cursor += sectors[c]
+	return out
+
+
+## Zone boundaries (relative angles, N + 1 values from -span/2 to +span/2) for
+## the children of [param parent] in [param order].
+static func zone_bounds(layout: Dictionary, parent: int, order: PackedInt32Array) -> PackedFloat32Array:
+	var parents: PackedInt32Array = layout["parents"]
+	var sectors: PackedFloat32Array = layout["sectors"]
+	var span: float = fan_span(parent, parents)
+	var bounds := PackedFloat32Array([-span * 0.5])
+	var cursor: float = -span * 0.5
+	for c: int in order:
+		cursor += sectors[c]
+		bounds.append(cursor)
+	return bounds
+
+
+## Which zone (0-based) of [param parent]'s fan, laid out in [param order] and
+## turned by [param fan_rotation], contains [param world_pos]. Points behind a
+## non-root fan go to the nearest end zone.
+static func zone_index_at(layout: Dictionary, parent: int, order: PackedInt32Array, fan_rotation: float,
+		world_pos: Vector2) -> int:
+	var parents: PackedInt32Array = layout["parents"]
+	var angles: PackedFloat32Array = layout["angles"]
+	var positions: PackedVector2Array = layout["positions"]
+	var count: int = order.size()
+	if count == 0:
+		return -1
+	var base: float = base_angle(parent, parents, angles) + fan_rotation
+	var rel: float = wrapf((world_pos - positions[parent]).angle() - base, -PI, PI)
+	var bounds: PackedFloat32Array = zone_bounds(layout, parent, order)
+	if rel <= bounds[0]:
+		return 0
+	for k: int in count:
+		if rel < bounds[k + 1]:
+			return k
+	return count - 1
 
 
 ## Override value (relative angle, distance) that puts node [param index] at

@@ -2,7 +2,7 @@
 
 A Godot editor plugin that shows the edited scene as a **radial mind map** in its own main-screen tab (beside 2D, 3D and Script).
 
-> **Status: v0.2.** The map mirrors the current scene. Drag nodes to move them (their subtree follows) and to reorder siblings. Selection, Inspector access and signal connections arrive in later versions. See `TESTING.md` for the test checklists.
+> **Status: v0.2.2 (ordering experiment).** The map mirrors the current scene. Drag nodes to move them (their subtree follows) and to reorder siblings, in **Zones** or **Free** mode. Selection, Inspector access and signal connections arrive in later versions. See `TESTING.md` for the test checklists.
 
 ## Requirements
 - Latest stable Godot 4 (developed against **4.7.x**). Older versions are not supported.
@@ -15,12 +15,15 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 
 | Control | Action |
 |---|---|
-| Left-drag a node | Move it; its subtree follows. Dropping past a sibling reorders it (undoable) |
+| Left-drag a node (Zones mode) | A ring of numbered zones appears round its parent; siblings re-flow live; on release it snaps into its zone (undoable) |
+| Hover a parent, drag its **1** handle (Zones mode) | Turn the parent's fan, so zone 1 starts elsewhere (undoable) |
+| Left-drag a node (Free mode) | Move it; it stays where dropped. Dropping past a sibling reorders it (undoable) |
+| *Numbers* | Show each child's order number on its link |
 | Esc while dragging | Cancel the drag |
 | Left-drag empty space / the root, or middle-drag | Pan |
 | Mouse wheel | Zoom (towards the cursor) |
 | **F** / *Frame All* | Fit the whole map |
-| *Reset Layout* | Put every node back in its automatic place (undoable) |
+| *Reset Layout* | Put every node back in its automatic place and clear fan rotations (undoable) |
 | Hover | Shows the node's name, type, path, instance and script in the toolbar |
 
 ## How the map reads

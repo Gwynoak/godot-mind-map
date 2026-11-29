@@ -33,12 +33,24 @@ func move_node(scene_root: Node, scene_key: String, node: Node, path: String,
 	_undo.commit_action()
 
 
-## Clear every manual position in a scene (undoable).
+## Turn a parent's fan of zones so its first zone starts elsewhere (undoable).
+func rotate_fan(scene_root: Node, scene_key: String, node: Node, path: String, new_rotation: float) -> void:
+	var old_value: Variant = _store.get_rotation(scene_key, path)
+	_undo.create_action("Mind Map: Rotate fan of %s" % node.name, UndoRedo.MERGE_DISABLE, scene_root)
+	_undo.add_do_method(_store, "set_rotation", scene_key, path, new_rotation)
+	_undo.add_undo_method(_store, "set_rotation", scene_key, path, old_value)
+	_undo.commit_action()
+
+
+## Clear every manual position and fan rotation in a scene (undoable).
 func reset_layout(scene_root: Node, scene_key: String) -> void:
 	var old: Dictionary = _store.get_scene(scene_key)
-	if old.is_empty():
+	var old_rot: Dictionary = _store.get_rotations(scene_key)
+	if old.is_empty() and old_rot.is_empty():
 		return
 	_undo.create_action("Mind Map: Reset layout", UndoRedo.MERGE_DISABLE, scene_root)
 	_undo.add_do_method(_store, "set_scene", scene_key, {})
+	_undo.add_do_method(_store, "set_rotations", scene_key, {})
 	_undo.add_undo_method(_store, "set_scene", scene_key, old)
+	_undo.add_undo_method(_store, "set_rotations", scene_key, old_rot)
 	_undo.commit_action()

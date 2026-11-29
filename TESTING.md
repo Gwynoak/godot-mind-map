@@ -10,13 +10,36 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 14 tests, v0.2: 21 tests, v0.2.1: 22 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29 tests).
 
 ---
 
-## v0.2.1: live refresh for Editable Children + scripts, strict typing (current)
+## v0.2.2: ordering experiment, numbered links + order zones (current)
 
-1. **Tests:** 22 tests, 22 passed.
+New toolbar controls: **Zones / Free** (ordering mode, starts on Zones) and **Numbers** (on).
+Setup: `samples/small.tscn`, Mind Map tab.
+
+1. **Tests:** 29 tests, 29 passed.
+2. **Numbers:** each link shows a small numbered pill (1, 2, 3…) matching the Scene-dock order under that parent. Untick *Numbers*: they disappear.
+3. **Zone ring:** in Zones mode, start dragging `Player`. A ring of numbered wedges (1, 2, 3) appears around `Level`, with the zone under the mouse highlighted.
+4. **Live re-flow:** keep dragging `Player` into zone 3. `Enemies` and `UI` slide into their new places while you drag, and the link numbers update. The toolbar says "release to reorder: zone 1 → 3 of 3".
+5. **Snap on release:** release. `Player` snaps to the centre of zone 3 (keeping roughly the distance you dropped it at), and the Scene dock shows it last.
+6. **Turn the fan:** hover `Level`. A small accent "1" handle appears at 12 o'clock just outside it. Drag the handle round: the whole fan turns, and the toolbar shows the angle. Release: it stays. Ctrl+Z turns it back.
+7. **Rotate a nested fan:** hover `Enemies` (2 children): its "1" handle sits at the start of its forward fan. Turn it. Only Enemies' children move.
+8. **Order after rotation:** with the root fan turned, drag a child into zone 1. It becomes the first child in the Scene dock, wherever zone 1 now sits.
+9. **Free mode:** switch to *Free*. The map behaves exactly like v0.2 (stay-where-dropped, reorder past a sibling); fan rotations are ignored and the "1" handle doesn't show. Switch back to *Zones*: the rotations come back.
+10. **Undo:** Ctrl+Z / Ctrl+Shift+Z step through moves, reorders and fan turns one at a time. Edit menu labels: "Mind Map: Reorder …", "Mind Map: Move …", "Mind Map: Rotate fan of …".
+11. **Reset Layout:** clears manual distances **and** fan rotations. Ctrl+Z restores both.
+12. **Esc:** press Esc during a zone drag or a fan turn. Everything jumps back.
+13. **Instance insides:** in `mixed.tscn` (Editable Children on `LevelA`), drag an inner node: the zones show, but nothing re-flows, and on release it returns to its own zone.
+14. **Wide fan:** `wide.tscn`, drag a child of the root. 45 zones show; numbers are readable when zoomed in.
+15. **Comparison:** which reads the order best: numbers alone, zones alone, or both? Keep Zones, Free, or a mix? Anything to change (zone width, when zones show, handle placement)?
+
+---
+
+## v0.2.1: live refresh for Editable Children + scripts, strict typing
+
+1. **Tests:** 21 tests, 21 passed.
 2. **No warnings:** open the project. Output shows no errors and no "untyped declaration" warnings (these now count as errors, so the plugin would fail to load if any slipped through).
 3. **Editable Children:** in `mixed.tscn` with the Mind Map tab open, right-click `LevelA` in the Scene dock → Editable Children. Within about half a second its insides appear on the map without touching anything. Turn it off again: they disappear.
 4. **Script badge:** attach a script to any node with no badge (Scene dock → Attach Script). The script badge appears within about half a second. Detach it: the badge goes.
@@ -28,7 +51,7 @@ The last line should read `N tests, N passed, 0 failed` (v0.1: 14 tests, v0.2: 2
 
 Setup: open the project, then open `samples/small.tscn` and the **Mind Map** tab.
 
-1. **Tests:** 21 tests, 21 passed.
+1. **Tests:** 20 tests, 20 passed.
 2. **Drag a node:** left-drag `Enemies`. It follows the mouse, and `Enemy1`/`Enemy2` and their sprites move with it as one piece.
 3. **Swing a subtree:** drag `Enemies` round to the other side of the root. Its children rotate with it and stay in the same clockwise order.
 4. **Stays where dropped:** release `Enemies` without passing a sibling. It stays where you dropped it and the Scene dock order doesn't change. The toolbar showed "order unchanged" while dragging.
@@ -51,7 +74,7 @@ Known limits in v0.2: manual positions last for this editor session only (saved 
 ## v0.1: read-only map
 
 1. Open `project.godot`. There should be no errors or warnings in Output, and a **Mind Map** tab should appear beside 2D/3D/Script.
-2. Tests: 14 tests, 14 passed.
+2. Tests: 13 tests, 13 passed.
 3. `small.tscn`: root in the centre; Player, Enemies and UI fan clockwise from 12 o'clock in Scene-dock order. Icons show, and Level and Player have a script badge.
 4. Reorder a node in the Scene dock. The map updates so its clockwise order matches.
 5. Add, rename and delete a node, then Ctrl+Z. The map follows each change.

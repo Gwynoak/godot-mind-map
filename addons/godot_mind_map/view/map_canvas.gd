@@ -1,12 +1,20 @@
 @tool
 extends Control
-## Draws the mind map and handles pan, zoom and hover.
+## Draws the mind map and handles pan, zoom, hover, dragging and fan rotation.
 ##
 ## Map objects are drawn shapes with manual hit testing (no child Controls).
 ## World space = layout coordinates; screen = _offset + world * _zoom.
-## Left-drag a node to move it (its subtree follows); left-drag empty space or
-## the root, or middle-drag anywhere, to pan. Wheel zooms, F frames all,
-## Esc cancels a drag.
+##
+## Two ordering modes (v0.2.2 experiment):
+## - Free: a dragged node stays where it is dropped; dropping it past a
+##   sibling reorders it (clockwise from the incoming link).
+## - Zones: while a child is dragged, its parent shows a ring of numbered
+##   zones; the siblings re-flow live, and on release every child snaps to the
+##   centre of its zone. Hovering a parent shows a "1" handle that turns the fan.
+## Numbered links show each child's order (1, 2, 3...) in either mode.
+##
+## Left-drag a node to move it; left-drag empty space or the root, or
+## middle-drag anywhere, to pan. Wheel zooms, F frames all, Esc cancels a drag.
 
 signal hovered_changed(index: int)
 ## While dragging: where the node would land among its siblings.
@@ -14,6 +22,10 @@ signal drag_preview(index: int, order_index: int)
 ## Drag released: new override value and sibling order position.
 signal node_dropped(index: int, value: Vector2, order_index: int)
 signal drag_cancelled
+## While turning a fan: the parent and its rotation so far.
+signal rotate_preview(index: int, fan_rotation: float)
+## Fan rotation released.
+signal fan_rotated(index: int, fan_rotation: float)
 
 const SceneModel := preload("../core/scene_model.gd")
 const LayoutEngine := preload("../core/layout_engine.gd")
@@ -30,11 +42,22 @@ const BADGE_MIN_PX: float = 14.0
 const LABEL_BOX_PX: float = 400.0
 const DRAG_THRESHOLD_PX: float = 4.0
 const PARENT_CLEARANCE: float = 4.0
+const NUMBER_MIN_PX: float = 8.0
+const HANDLE_RADIUS_PX: float = 10.0
+const HANDLE_GAP_PX: float = 14.0
+const HANDLE_KEEP_PX: float = 40.0
+const ZONE_ARC_STEP: float = 0.08
+
+enum Gesture { NONE, PAN, NODE_PRESS, NODE_DRAG, ROTATE }
+
+var zones_mode: bool = true
+var show_numbers: bool = true
 
 var _model: SceneModel = null
 var _layout: Dictionary = {}
 var _children: Array[PackedInt32Array] = []
 var _overrides: Dictionary = {}
+var _rotations: Dictionary = {}
 var _positions := PackedVector2Array()
 var _radii := PackedFloat32Array()
 var _parents := PackedInt32Array()
@@ -42,15 +65,20 @@ var _style: MapStyle = null
 var _offset := Vector2.ZERO
 var _zoom: float = 1.0
 var _hovered: int = -1
-var _panning: bool = false
 var _frame_pending: bool = false
-# Drag state. _press_index >= 0 while the left button is down on a node.
+
+var _gesture: Gesture = Gesture.NONE
 var _press_index: int = -1
 var _press_pos := Vector2.ZERO
 var _grab_offset := Vector2.ZERO
-var _dragging: bool = false
 var _drag_value := Vector2.ZERO
 var _drag_order: int = -1
+var _drag_start_order := PackedInt32Array()
+# Parent whose "1" handle is shown (Zones mode), or -1.
+var _handle_owner: int = -1
+var _rotate_start_angle: float = 0.0
+var _rotate_start_value: float = 0.0
+var _rotate_value: float = 0.0
 
 
 func _init() -> void:
@@ -67,30 +95,46 @@ func _notification(what: int) -> void:
 
 
 ## [param overrides]: node index -> Vector2(relative angle, distance).
-func set_data(model: SceneModel, layout: Dictionary, overrides: Dictionary, style: MapStyle) -> void:
-	_end_drag()
+## [param rotations]: parent index -> fan rotation (Zones mode).
+func set_data(model: SceneModel, layout: Dictionary, overrides: Dictionary, rotations: Dictionary,
+		style: MapStyle) -> void:
+	_end_gesture()
 	_model = model
 	_style = style
 	_layout = layout
 	_children = model.children
 	_overrides = overrides
-	LayoutEngine.place(_layout, _children, _overrides)
-	_positions = _layout.get("positions", PackedVector2Array())
+	_rotations = rotations
 	_radii = _layout.get("radii", PackedFloat32Array())
 	_parents = _layout.get("parents", PackedInt32Array())
+	_place()
+	if _handle_owner >= _positions.size():
+		_handle_owner = -1
 	_set_hovered(-1)
 	queue_redraw()
 
 
+func set_modes(zones: bool, numbers: bool) -> void:
+	zones_mode = zones
+	show_numbers = numbers
+	_end_gesture()
+	_handle_owner = -1
+	if _model != null:
+		_place()
+	queue_redraw()
+
+
 func clear() -> void:
-	_end_drag()
+	_end_gesture()
 	_model = null
 	_layout = {}
 	_children = []
 	_overrides = {}
+	_rotations = {}
 	_positions = PackedVector2Array()
 	_radii = PackedFloat32Array()
 	_parents = PackedInt32Array()
+	_handle_owner = -1
 	_set_hovered(-1)
 	queue_redraw()
 
@@ -139,6 +183,43 @@ func hit_test(screen_pos: Vector2) -> int:
 	return -1
 
 
+# --- Placement ------------------------------------------------------------
+
+func _place(extra_overrides: Dictionary = {}, extra_rotations: Dictionary = {},
+		rel_overrides: Dictionary = {}) -> void:
+	var ov: Dictionary = _overrides
+	if not extra_overrides.is_empty():
+		ov = _overrides.duplicate()
+		ov.merge(extra_overrides, true)
+	var rot: Dictionary = _rotations
+	if not extra_rotations.is_empty():
+		rot = _rotations.duplicate()
+		rot.merge(extra_rotations, true)
+	LayoutEngine.place(_layout, _children, ov, rot, zones_mode, rel_overrides)
+	_positions = _layout.get("positions", PackedVector2Array())
+
+
+func _rotation_of(index: int) -> float:
+	if _gesture == Gesture.ROTATE and index == _press_index:
+		return _rotate_value
+	return float(_rotations.get(index, 0.0))
+
+
+## Screen position of the "1" handle of [param index]'s fan (start of zone 1).
+func _handle_screen_pos(index: int) -> Vector2:
+	var angles: PackedFloat32Array = _layout["angles"]
+	var base: float = LayoutEngine.base_angle(index, _parents, angles) + _rotation_of(index)
+	var start: float = base - LayoutEngine.fan_span(index, _parents) * 0.5
+	var r: float = _radii[index] * _zoom + HANDLE_GAP_PX
+	return to_screen(_positions[index]) + Vector2.from_angle(start) * r
+
+
+func _has_fan(index: int) -> bool:
+	return index >= 0 and index < _children.size() and _children[index].size() >= 2
+
+
+# --- Input ----------------------------------------------------------------
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
@@ -151,88 +232,92 @@ func _gui_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				grab_focus()
-				var hit: int = hit_test(mb.position)
-				if hit > 0:
-					_press_index = hit
-					_press_pos = mb.position
-					_grab_offset = to_world(mb.position) - _positions[hit]
-				else:
-					_panning = true
+				_on_left_press(mb.position)
 			else:
-				if _dragging:
-					_finish_drag()
-				_press_index = -1
-				_panning = false
+				_on_left_release()
 			accept_event()
 		elif mb.button_index == MOUSE_BUTTON_MIDDLE:
-			_panning = mb.pressed
 			if mb.pressed:
 				grab_focus()
+				if _gesture == Gesture.NONE:
+					_gesture = Gesture.PAN
+			elif _gesture == Gesture.PAN:
+				_gesture = Gesture.NONE
 			accept_event()
 	elif event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event
-		if _press_index > 0:
-			if not _dragging and mm.position.distance_to(_press_pos) >= DRAG_THRESHOLD_PX:
-				_dragging = true
-			if _dragging:
+		match _gesture:
+			Gesture.PAN:
+				_offset += mm.relative
+				queue_redraw()
+			Gesture.NODE_PRESS:
+				if mm.position.distance_to(_press_pos) >= DRAG_THRESHOLD_PX:
+					_start_drag()
+					_update_drag(mm.position)
+			Gesture.NODE_DRAG:
 				_update_drag(mm.position)
-		elif _panning:
-			_offset += mm.relative
-			queue_redraw()
-		else:
-			_set_hovered(hit_test(mm.position))
+			Gesture.ROTATE:
+				_update_rotate(mm.position)
+			_:
+				_update_hover(mm.position)
 	elif event is InputEventKey:
 		var key: InputEventKey = event
 		if key.pressed and not key.echo and key.keycode == KEY_F:
 			frame_all()
 			accept_event()
-		elif key.pressed and key.keycode == KEY_ESCAPE and _dragging:
-			_cancel_drag()
-			accept_event()
+		elif key.pressed and key.keycode == KEY_ESCAPE:
+			if _gesture == Gesture.NODE_DRAG or _gesture == Gesture.ROTATE:
+				_cancel_gesture()
+				accept_event()
 
 
-func _update_drag(screen_pos: Vector2) -> void:
-	var i: int = _press_index
-	var p: int = _parents[i]
-	var target: Vector2 = to_world(screen_pos) - _grab_offset
-	var value: Vector2 = LayoutEngine.local_polar(i, _layout, target)
-	# Keep the node clear of its parent's disc.
-	value.y = maxf(value.y, _radii[p] + _radii[i] + PARENT_CLEARANCE)
-	_drag_value = value
-	var preview: Dictionary = _overrides.duplicate()
-	preview[i] = value
-	LayoutEngine.place(_layout, _children, preview)
-	_positions = _layout["positions"]
-	var order: int = LayoutEngine.drop_order_index(i, _parents, _children, _positions)
-	if order != _drag_order:
-		_drag_order = order
-		drag_preview.emit(i, order)
-	queue_redraw()
+func _on_left_press(pos: Vector2) -> void:
+	if _model == null:
+		return
+	# The "1" handle wins over everything under it.
+	if zones_mode and _has_fan(_handle_owner) and pos.distance_to(_handle_screen_pos(_handle_owner)) <= HANDLE_RADIUS_PX:
+		_gesture = Gesture.ROTATE
+		_press_index = _handle_owner
+		var center: Vector2 = to_screen(_positions[_handle_owner])
+		_rotate_start_angle = (pos - center).angle()
+		_rotate_start_value = float(_rotations.get(_handle_owner, 0.0))
+		_rotate_value = _rotate_start_value
+		return
+	var hit: int = hit_test(pos)
+	if hit > 0:
+		_gesture = Gesture.NODE_PRESS
+		_press_index = hit
+		_press_pos = pos
+		_grab_offset = to_world(pos) - _positions[hit]
+	else:
+		_gesture = Gesture.PAN
 
 
-func _finish_drag() -> void:
-	var i: int = _press_index
-	var value: Vector2 = _drag_value
-	var order: int = _drag_order
-	_dragging = false
-	_press_index = -1
-	_drag_order = -1
-	# The preview stays on screen until the rebuild from the committed action arrives.
-	node_dropped.emit(i, value, order)
+func _on_left_release() -> void:
+	match _gesture:
+		Gesture.NODE_DRAG:
+			_finish_drag()
+		Gesture.ROTATE:
+			_finish_rotate()
+		_:
+			_end_gesture()
 
 
-func _cancel_drag() -> void:
-	_end_drag()
-	LayoutEngine.place(_layout, _children, _overrides)
-	_positions = _layout.get("positions", PackedVector2Array())
-	drag_cancelled.emit()
-	queue_redraw()
-
-
-func _end_drag() -> void:
-	_dragging = false
-	_press_index = -1
-	_drag_order = -1
+func _update_hover(pos: Vector2) -> void:
+	var hit: int = hit_test(pos)
+	_set_hovered(hit)
+	if not zones_mode:
+		return
+	var owner_before: int = _handle_owner
+	if _has_fan(hit):
+		_handle_owner = hit
+	elif _handle_owner >= 0:
+		var center: Vector2 = to_screen(_positions[_handle_owner])
+		var keep: float = _radii[_handle_owner] * _zoom + HANDLE_GAP_PX + HANDLE_KEEP_PX
+		if pos.distance_to(center) > keep:
+			_handle_owner = -1
+	if _handle_owner != owner_before:
+		queue_redraw()
 
 
 func _zoom_at(screen_pos: Vector2, factor: float) -> void:
@@ -250,6 +335,110 @@ func _set_hovered(index: int) -> void:
 	queue_redraw()
 
 
+# --- Drag -----------------------------------------------------------------
+
+func _start_drag() -> void:
+	_gesture = Gesture.NODE_DRAG
+	_drag_order = -1
+	_drag_start_order = _children[_parents[_press_index]].duplicate()
+
+
+func _update_drag(screen_pos: Vector2) -> void:
+	var i: int = _press_index
+	var p: int = _parents[i]
+	var target: Vector2 = to_world(screen_pos) - _grab_offset
+	var value: Vector2 = LayoutEngine.local_polar(i, _layout, target)
+	value.y = maxf(value.y, _radii[p] + _radii[i] + PARENT_CLEARANCE)
+	var order: int
+	if zones_mode:
+		var rot: float = _rotation_of(p)
+		value.x = wrapf(value.x - rot, -PI, PI)
+		order = _drag_start_order.find(i)
+		if _model.can_reorder(i):
+			order = LayoutEngine.zone_index_at(_layout, p, _drag_start_order, rot, to_world(screen_pos))
+		# Siblings re-flow into the order the drop would create; the dragged
+		# node follows the mouse.
+		var preview_order: PackedInt32Array = _order_with(i, order)
+		var rel: Dictionary = LayoutEngine.zone_centers(_layout, p, preview_order)
+		rel[i] = value.x
+		_place({i: value}, {}, rel)
+	else:
+		_place({i: value})
+		order = LayoutEngine.drop_order_index(i, _parents, _children, _positions)
+	_drag_value = value
+	if order != _drag_order:
+		_drag_order = order
+		drag_preview.emit(i, order)
+	queue_redraw()
+
+
+## Sibling order at drag start with [param index] moved to slot [param slot].
+func _order_with(index: int, slot: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for c: int in _drag_start_order:
+		if c != index:
+			out.append(c)
+	out.insert(clampi(slot, 0, out.size()), index)
+	return out
+
+
+func _finish_drag() -> void:
+	var i: int = _press_index
+	var value: Vector2 = _drag_value
+	var order: int = _drag_order
+	if zones_mode:
+		# Store the zone centre as the angle, so the node sits in its zone
+		# (and lands somewhere sensible if the user switches to Free).
+		var p: int = _parents[i]
+		var centers: Dictionary = LayoutEngine.zone_centers(_layout, p, _order_with(i, order))
+		value.x = float(centers.get(i, value.x))
+	_end_gesture()
+	# The preview stays on screen until the rebuild from the committed action arrives.
+	node_dropped.emit(i, value, order)
+
+
+# --- Fan rotation ---------------------------------------------------------
+
+func _update_rotate(screen_pos: Vector2) -> void:
+	var p: int = _press_index
+	var center: Vector2 = to_screen(_positions[p])
+	var delta: float = wrapf((screen_pos - center).angle() - _rotate_start_angle, -PI, PI)
+	_rotate_value = wrapf(_rotate_start_value + delta, -PI, PI)
+	_place({}, {p: _rotate_value})
+	rotate_preview.emit(p, _rotate_value)
+	queue_redraw()
+
+
+func _finish_rotate() -> void:
+	var p: int = _press_index
+	var value: float = _rotate_value
+	_end_gesture()
+	fan_rotated.emit(p, value)
+
+
+# --- Gesture helpers ------------------------------------------------------
+
+func _cancel_gesture() -> void:
+	_end_gesture()
+	if _model != null:
+		_place()
+	drag_cancelled.emit()
+	queue_redraw()
+
+
+func _end_gesture() -> void:
+	_gesture = Gesture.NONE
+	_press_index = -1
+	_drag_order = -1
+	_drag_start_order = PackedInt32Array()
+
+
+func _is_dragged(i: int) -> bool:
+	return _gesture == Gesture.NODE_DRAG and i == _press_index
+
+
+# --- Drawing --------------------------------------------------------------
+
 func _draw() -> void:
 	if _style == null:
 		return
@@ -258,6 +447,11 @@ func _draw() -> void:
 		return
 	var n: int = _positions.size()
 	var view := Rect2(Vector2.ZERO, size)
+
+	if zones_mode and _gesture == Gesture.NODE_DRAG:
+		_draw_zones(_parents[_press_index], _drag_start_order, _drag_order)
+	elif zones_mode and _gesture == Gesture.ROTATE:
+		_draw_zones(_press_index, _children[_press_index], -1)
 
 	# Hierarchy links first, so node discs cover their ends.
 	for i: int in range(1, n):
@@ -285,18 +479,124 @@ func _draw() -> void:
 			outline = _style.root_outline
 		elif _model.is_instance[i] == 1:
 			outline = _style.instance_outline
-		if i == _hovered or (_dragging and i == _press_index):
+		var emphasised: bool = i == _hovered or _is_dragged(i)
+		if emphasised:
 			outline = _style.hover_outline
 		draw_circle(center, maxf(r, 1.5), _style.node_fill, true, -1.0, true)
 		if r >= 3.0:
 			var segments: int = clampi(int(r * 0.8), 12, 64)
 			var ow: float = maxf(1.0, r * 0.08)
-			if i == 0 or i == _hovered or (_dragging and i == _press_index):
+			if i == 0 or emphasised:
 				ow *= 1.6
 			draw_arc(center, r, 0.0, TAU, segments, outline, ow, true)
 		_draw_icon(node, center, r)
 		_draw_badges(i, node, center, r)
 		_draw_label(node, center, i)
+
+	if show_numbers:
+		_draw_link_numbers(view)
+
+	if zones_mode and _gesture != Gesture.NODE_DRAG and _has_fan(_handle_owner):
+		_draw_handle(_handle_owner)
+
+
+## Numbered pills on each hierarchy link: the child's position among its
+## siblings (1-based), in Scene-dock order, or the pending order while dragging.
+func _draw_link_numbers(view: Rect2) -> void:
+	if _style.font == null:
+		return
+	var preview_parent: int = -1
+	var preview_order := PackedInt32Array()
+	if _gesture == Gesture.NODE_DRAG and _drag_order >= 0:
+		preview_parent = _parents[_press_index]
+		preview_order = _order_with(_press_index, _drag_order)
+	for p: int in _children.size():
+		var kids: PackedInt32Array = preview_order if p == preview_parent else _children[p]
+		for k: int in kids.size():
+			var c: int = kids[k]
+			var px: float = clampf(_radii[c] * 0.55, 6.0, 18.0) * _zoom
+			if px < NUMBER_MIN_PX:
+				continue
+			var a: Vector2 = to_screen(_positions[p])
+			var b: Vector2 = to_screen(_positions[c])
+			var dir: Vector2 = (b - a).normalized()
+			var ra: float = _radii[p] * _zoom
+			var rb: float = _radii[c] * _zoom
+			var mid: Vector2 = (a + dir * ra + b - dir * rb) * 0.5
+			if not view.has_point(mid):
+				continue
+			var font_size: int = mini(int(px), LABEL_MAX_PX)
+			var text: String = str(k + 1)
+			var pill_r: float = float(font_size) * 0.75
+			var fill: Color = _style.root_outline if (p == preview_parent and c == _press_index) else _style.node_fill
+			draw_circle(mid, pill_r, fill, true, -1.0, true)
+			draw_arc(mid, pill_r, 0.0, TAU, 24, _style.node_outline, 1.0, true)
+			var w: float = pill_r * 4.0
+			var baseline := Vector2(mid.x - w * 0.5, mid.y + float(font_size) * 0.35)
+			draw_string(_style.font, baseline, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_size,
+					_style.label_color)
+
+
+## Ring of numbered zones around [param parent], laid out in [param order];
+## zone [param highlight] (0-based) is drawn in the accent colour.
+func _draw_zones(parent: int, order: PackedInt32Array, highlight: int) -> void:
+	if order.size() < 1:
+		return
+	var angles: PackedFloat32Array = _layout["angles"]
+	var base: float = LayoutEngine.base_angle(parent, _parents, angles) + _rotation_of(parent)
+	var bounds: PackedFloat32Array = LayoutEngine.zone_bounds(_layout, parent, order)
+	var center: Vector2 = to_screen(_positions[parent])
+	var inner: float = _radii[parent] * _zoom * 1.15
+	var outer: float = inner
+	for c: int in order:
+		outer = maxf(outer, (to_screen(_positions[c]) - center).length() + _radii[c] * _zoom)
+	outer += 8.0
+	for k: int in order.size():
+		var a0: float = base + bounds[k]
+		var a1: float = base + bounds[k + 1]
+		var col: Color = _style.link_color
+		col.a = 0.10 if k % 2 == 0 else 0.18
+		if k == highlight:
+			col = _style.root_outline
+			col.a = 0.30
+		_draw_wedge(center, inner, outer, a0, a1, col)
+		var edge: Color = _style.link_color
+		edge.a = 0.6
+		draw_line(center + Vector2.from_angle(a0) * inner, center + Vector2.from_angle(a0) * outer, edge, 1.0, true)
+		# Zone number just outside the parent's disc.
+		if _style.font != null:
+			var font_size: int = clampi(int(14.0 * clampf(_zoom, 0.6, 1.6)), 9, 22)
+			var mid_a: float = (a0 + a1) * 0.5
+			var at: Vector2 = center + Vector2.from_angle(mid_a) * (inner + float(font_size) * 1.1)
+			draw_string(_style.font, at + Vector2(-20.0, float(font_size) * 0.35), str(k + 1),
+					HORIZONTAL_ALIGNMENT_CENTER, 40.0, font_size, _style.label_color)
+	var last: Color = _style.link_color
+	last.a = 0.6
+	var a_end: float = base + bounds[order.size()]
+	draw_line(center + Vector2.from_angle(a_end) * inner, center + Vector2.from_angle(a_end) * outer, last, 1.0, true)
+
+
+func _draw_wedge(center: Vector2, inner: float, outer: float, a0: float, a1: float, col: Color) -> void:
+	var steps: int = maxi(2, int(absf(a1 - a0) / ZONE_ARC_STEP) + 1)
+	var pts := PackedVector2Array()
+	for s: int in steps + 1:
+		pts.append(center + Vector2.from_angle(lerpf(a0, a1, float(s) / float(steps))) * outer)
+	for s: int in range(steps, -1, -1):
+		pts.append(center + Vector2.from_angle(lerpf(a0, a1, float(s) / float(steps))) * inner)
+	draw_colored_polygon(pts, col)
+
+
+## The "1" handle: drag it round the parent to turn the fan of zones.
+func _draw_handle(index: int) -> void:
+	var at: Vector2 = _handle_screen_pos(index)
+	var center: Vector2 = to_screen(_positions[index])
+	var guide: Color = _style.root_outline
+	guide.a = 0.5
+	draw_line(center, at, guide, 1.0, true)
+	draw_circle(at, HANDLE_RADIUS_PX, _style.root_outline, true, -1.0, true)
+	if _style.font != null:
+		draw_string(_style.font, at + Vector2(-HANDLE_RADIUS_PX, 4.5), "1", HORIZONTAL_ALIGNMENT_CENTER,
+				HANDLE_RADIUS_PX * 2.0, 13, _style.background)
 
 
 func _draw_icon(node: Node, center: Vector2, r: float) -> void:

@@ -20,6 +20,8 @@ var _model: SceneModel = null
 var _scene_key: String = ""
 var _views: Dictionary = {}
 var _store: LayoutStore = null
+var _mode_btn: OptionButton
+var _numbers_btn: CheckBox
 var _commands: EditCommands = null
 
 
@@ -50,6 +52,19 @@ func _init() -> void:
 	reset_btn.pressed.connect(_on_reset_pressed)
 	bar.add_child(reset_btn)
 	bar.add_child(VSeparator.new())
+	_mode_btn = OptionButton.new()
+	_mode_btn.add_item("Zones", 0)
+	_mode_btn.add_item("Free", 1)
+	_mode_btn.tooltip_text = "Ordering mode (experiment):\nZones: drag a child into a numbered zone; siblings re-flow; hover a parent and drag its \"1\" to turn the fan.\nFree: nodes stay where dropped; dropping past a sibling reorders it."
+	_mode_btn.item_selected.connect(_on_mode_selected)
+	bar.add_child(_mode_btn)
+	_numbers_btn = CheckBox.new()
+	_numbers_btn.text = "Numbers"
+	_numbers_btn.tooltip_text = "Show each child's order number on its link"
+	_numbers_btn.button_pressed = true
+	_numbers_btn.toggled.connect(_on_numbers_toggled)
+	bar.add_child(_numbers_btn)
+	bar.add_child(VSeparator.new())
 	_status = Label.new()
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.clip_text = true
@@ -60,6 +75,8 @@ func _init() -> void:
 	_canvas.drag_preview.connect(_on_drag_preview)
 	_canvas.node_dropped.connect(_on_node_dropped)
 	_canvas.drag_cancelled.connect(_on_drag_cancelled)
+	_canvas.rotate_preview.connect(_on_rotate_preview)
+	_canvas.fan_rotated.connect(_on_fan_rotated)
 	add_child(_canvas)
 
 
@@ -81,7 +98,7 @@ func show_model(model: SceneModel, scene_key: String) -> void:
 	_scene_key = scene_key
 	_model = model
 	var layout: Dictionary = LayoutEngine.compute(model.children)
-	_canvas.set_data(model, layout, _overrides_for(model, scene_key), _style)
+	_canvas.set_data(model, layout, _overrides_for(model, scene_key), _rotations_for(model, scene_key), _style)
 	if is_new_scene:
 		if _views.has(scene_key):
 			_canvas.set_view(_views[scene_key])
@@ -113,8 +130,14 @@ func _update_status(hovered: int) -> void:
 			extra += "  ·  script " + node_script.resource_path.get_file()
 		_status.text = "%s (%s)  ·  %s%s" % [node.name, node.get_class(), path, extra]
 	else:
-		_status.text = "%s  ·  %d nodes  ·  drag a node to move/reorder it, drag empty space to pan, wheel to zoom, F to frame" % [
-				_model.root.name, _model.size()]
+		_status.text = "%s  ·  %d nodes  ·  %s  ·  drag empty space to pan, wheel to zoom, F to frame" % [
+				_model.root.name, _model.size(), _mode_hint()]
+
+
+func _mode_hint() -> String:
+	if _canvas.zones_mode:
+		return "Zones: drag a child into a numbered zone, hover a parent and drag its 1 to turn the fan"
+	return "Free: drag a node anywhere, past a sibling to reorder"
 
 
 func _on_hovered_changed(index: int) -> void:
@@ -136,6 +159,45 @@ func _overrides_for(model: SceneModel, scene_key: String) -> Dictionary:
 	return out
 
 
+## Store fan rotations (by parent path) -> canvas rotations (by model index).
+func _rotations_for(model: SceneModel, scene_key: String) -> Dictionary:
+	var out: Dictionary = {}
+	if _store == null:
+		return out
+	var by_path: Dictionary = _store.get_rotations(scene_key)
+	if by_path.is_empty():
+		return out
+	for i: int in model.size():
+		var key: String = model.path_key(i)
+		if by_path.has(key):
+			out[i] = by_path[key]
+	return out
+
+
+func _on_mode_selected(item: int) -> void:
+	_canvas.set_modes(item == 0, _numbers_btn.button_pressed)
+	_update_status(-1)
+
+
+func _on_numbers_toggled(on: bool) -> void:
+	_canvas.set_modes(_mode_btn.selected == 0, on)
+
+
+func _on_rotate_preview(index: int, fan_rotation: float) -> void:
+	if _model == null or not is_instance_valid(_model.nodes[index]):
+		return
+	var node: Node = _model.nodes[index]
+	_status.text = "Turning the fan of %s  ·  %d°  ·  release to keep, Esc cancels" % [
+			node.name, roundi(rad_to_deg(fan_rotation))]
+
+
+func _on_fan_rotated(index: int, fan_rotation: float) -> void:
+	if _model == null or _commands == null or not is_instance_valid(_model.nodes[index]):
+		return
+	var node: Node = _model.nodes[index]
+	_commands.rotate_fan(_model.root, _scene_key, node, _model.path_key(index), fan_rotation)
+
+
 func _on_drag_preview(index: int, order_index: int) -> void:
 	if _model == null or not is_instance_valid(_model.nodes[index]):
 		return
@@ -146,10 +208,15 @@ func _on_drag_preview(index: int, order_index: int) -> void:
 	if not _model.can_reorder(index):
 		_status.text = "Moving %s  ·  order can't change (inside an instanced scene)" % node.name
 	elif order_index == current:
-		_status.text = "Moving %s  ·  order unchanged (%d of %d)  ·  Esc cancels" % [node.name, current + 1, count]
+		_status.text = "Moving %s  ·  stays %s %d of %d  ·  Esc cancels" % [
+				node.name, _slot_word(), current + 1, count]
 	else:
-		_status.text = "Moving %s  ·  release to reorder: %d → %d of %d  ·  Esc cancels" % [
-				node.name, current + 1, order_index + 1, count]
+		_status.text = "Moving %s  ·  release to reorder: %s %d → %d of %d  ·  Esc cancels" % [
+				node.name, _slot_word(), current + 1, order_index + 1, count]
+
+
+func _slot_word() -> String:
+	return "zone" if _canvas.zones_mode else "position"
 
 
 func _on_node_dropped(index: int, value: Vector2, order_index: int) -> void:
