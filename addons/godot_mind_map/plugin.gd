@@ -26,6 +26,10 @@ var _autosave_timer: Timer = null
 var _autosave_pending: Dictionary = {}
 # Scene key of the last map shown ("unsaved:<id>" for never-saved scenes).
 var _last_key: String = ""
+# Node path of every shown node at the last rebuild (instance id -> path), so
+# layout keys can follow renames and reparents from anywhere.
+var _known_paths: Dictionary = {}
+var _known_key: String = ""
 
 ## How often to check for changes that send no editor signal
 ## (Editable Children toggled, script attached or removed).
@@ -59,6 +63,10 @@ func _enter_tree() -> void:
 	tree.node_renamed.connect(_on_tree_node_event)
 	EditorInterface.get_base_control().theme_changed.connect(_on_editor_theme_changed)
 	EditorInterface.get_selection().selection_changed.connect(_on_selection_changed)
+	var fs_dock: FileSystemDock = EditorInterface.get_file_system_dock()
+	fs_dock.files_moved.connect(_on_files_moved)
+	fs_dock.folder_moved.connect(_on_folder_moved)
+	fs_dock.file_removed.connect(_on_file_removed)
 	_poll_timer = Timer.new()
 	_poll_timer.wait_time = POLL_SECONDS
 	_poll_timer.timeout.connect(_on_poll)
@@ -86,6 +94,13 @@ func _exit_tree() -> void:
 	var selection: EditorSelection = EditorInterface.get_selection()
 	if selection.selection_changed.is_connected(_on_selection_changed):
 		selection.selection_changed.disconnect(_on_selection_changed)
+	var fs_dock: FileSystemDock = EditorInterface.get_file_system_dock()
+	if fs_dock.files_moved.is_connected(_on_files_moved):
+		fs_dock.files_moved.disconnect(_on_files_moved)
+	if fs_dock.folder_moved.is_connected(_on_folder_moved):
+		fs_dock.folder_moved.disconnect(_on_folder_moved)
+	if fs_dock.file_removed.is_connected(_on_file_removed):
+		fs_dock.file_removed.disconnect(_on_file_removed)
 	var base: Control = EditorInterface.get_base_control()
 	if base.theme_changed.is_connected(_on_editor_theme_changed):
 		base.theme_changed.disconnect(_on_editor_theme_changed)
@@ -212,6 +227,74 @@ func _flush_autosave() -> void:
 	_autosave_pending.clear()
 
 
+## Layout keys follow node renames and reparents (Scene dock, map, undo):
+## compare each node's path with the last rebuild and move changed keys.
+func _remap_paths(scene_key: String) -> void:
+	var fresh: Dictionary = {}
+	var mapping: Dictionary = {}
+	var same_scene: bool = scene_key == _known_key
+	for i: int in _model.size():
+		var item: Variant = _model.nodes[i]
+		if not is_instance_valid(item):
+			continue
+		var id: int = (item as Object).get_instance_id()
+		var path: String = _model.path_key(i)
+		fresh[id] = path
+		if same_scene and _known_paths.has(id) and String(_known_paths[id]) != path:
+			mapping[_known_paths[id]] = path
+	_known_paths = fresh
+	_known_key = scene_key
+	if not mapping.is_empty():
+		_store.remap_keys(scene_key, mapping)
+
+
+## A scene file moved/renamed in the FileSystem dock: its layout goes with it.
+func _on_files_moved(old_file: String, new_file: String) -> void:
+	if _store == null or not SidecarStore.is_scene_file(old_file):
+		return
+	_flush_autosave()
+	var err: Error = SidecarStore.move(old_file, new_file)
+	if err != OK:
+		push_warning("Godot Mind Map: could not move the layout of %s (error %d)" % [old_file, err])
+	_rename_scene_key(old_file, new_file)
+
+
+## A folder moved/renamed: move its sidecar folder and every scene key in it.
+func _on_folder_moved(old_folder: String, new_folder: String) -> void:
+	if _store == null:
+		return
+	var old_dir: String = old_folder if old_folder.ends_with("/") else old_folder + "/"
+	var new_dir: String = new_folder if new_folder.ends_with("/") else new_folder + "/"
+	_flush_autosave()
+	var err: Error = SidecarStore.move_folder(old_dir, new_dir)
+	if err != OK:
+		push_warning("Godot Mind Map: could not move layouts in %s (error %d)" % [old_folder, err])
+	for key: String in _store.scene_keys():
+		if key.begins_with(old_dir):
+			_rename_scene_key(key, new_dir + key.substr(old_dir.length()))
+
+
+## A scene file was deleted: delete its layout too.
+func _on_file_removed(file: String) -> void:
+	if _store == null or not SidecarStore.is_scene_file(file):
+		return
+	_autosave_pending.erase(file)
+	_store.forget_scene(file)
+	SidecarStore.remove(file)
+
+
+func _rename_scene_key(old_key: String, new_key: String) -> void:
+	_store.move_scene(old_key, new_key)
+	_panel.rename_scene_key(old_key, new_key)
+	if _autosave_pending.has(old_key):
+		_autosave_pending.erase(old_key)
+		_autosave_pending[new_key] = true
+	if _last_key == old_key:
+		_last_key = new_key
+	if _known_key == old_key:
+		_known_key = new_key
+
+
 ## A scene was saved (Ctrl+S): save its map layout next to it.
 func _on_scene_saved(filepath: String) -> void:
 	if _store == null or _panel == null:
@@ -308,6 +391,7 @@ func _rebuild() -> void:
 	if key == "":
 		key = "unsaved:%d" % _root.get_instance_id()
 	_load_sidecar(key)
+	_remap_paths(key)
 	_last_key = key
 	_panel.show_model(_model, key)
 	_panel.set_selection(EditorInterface.get_selection().get_selected_nodes())

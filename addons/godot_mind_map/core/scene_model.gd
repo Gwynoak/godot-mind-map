@@ -157,6 +157,44 @@ func selection_marks(selected: Array[Node]) -> Dictionary:
 	return out
 
 
+## True when the node at [param index] may be dropped under the node at
+## [param target]: both are part of the edited scene itself, the target isn't
+## the node, its current parent, or anything inside its own branch.
+func can_reparent(index: int, target: int) -> bool:
+	if index <= 0 or target < 0 or index == target:
+		return false
+	if index >= nodes.size() or target >= nodes.size():
+		return false
+	if not can_reorder(index):
+		return false
+	var node: Node = nodes[index]
+	var dest: Node = nodes[target]
+	if not is_instance_valid(node) or not is_instance_valid(dest):
+		return false
+	if dest == node.get_parent() or node.is_ancestor_of(dest):
+		return false
+	return target == 0 or dest.owner == root
+
+
+## A child name for [param base] that's free under [param parent] (ignoring
+## [param moving], which is about to arrive). Follows Godot's "Name2" style.
+static func unique_child_name(parent: Node, base: String, moving: Node = null) -> String:
+	var existing: Node = parent.get_node_or_null(NodePath(base))
+	if existing == null or existing == moving:
+		return base
+	var stem: String = base
+	var n: int = 2
+	var digits: int = 0
+	while digits < stem.length() and stem[stem.length() - 1 - digits].is_valid_int():
+		digits += 1
+	if digits > 0 and digits < stem.length():
+		n = int(stem.substr(stem.length() - digits)) + 1
+		stem = stem.substr(0, stem.length() - digits)
+	while parent.get_node_or_null(NodePath(stem + str(n))) != null:
+		n += 1
+	return stem + str(n)
+
+
 ## Path of [param node] relative to the root, used as a stable key ("." = root).
 func path_key(index: int) -> String:
 	if index == 0:

@@ -94,6 +94,8 @@ func _init() -> void:
 	_canvas.fan_rotated.connect(_on_fan_rotated)
 	_canvas.collapse_toggled.connect(_on_collapse_toggled)
 	_canvas.node_clicked.connect(_on_node_clicked)
+	_canvas.reparent_preview.connect(_on_reparent_preview)
+	_canvas.node_reparented.connect(_on_node_reparented)
 	_canvas.empty_clicked.connect(_on_empty_clicked)
 	add_child(_canvas)
 
@@ -352,6 +354,25 @@ func _on_node_dropped(index: int, value: Vector2, order_index: int) -> void:
 				others.append(_model.nodes[s])
 		new_index = SceneModel.godot_index_for(node, others, order_index)
 	_commands.move_node(_model.root, _scene_key, node, _model.path_key(index), value, new_index)
+
+
+func _on_reparent_preview(index: int, target: int) -> void:
+	if _model == null or target < 0:
+		return
+	var item: Variant = _model.nodes[index]
+	var dest: Variant = _model.nodes[target]
+	if not is_instance_valid(item) or not is_instance_valid(dest):
+		return
+	_status.text = "Moving %s  ·  release to reparent under %s (becomes its last child)  ·  Esc cancels" % [
+			(item as Node).name, (dest as Node).name]
+
+
+func _on_node_reparented(index: int, target: int) -> void:
+	if _model == null or _commands == null or not _model.can_reparent(index, target):
+		return
+	var node: Node = _model.nodes[index]
+	var dest: Node = _model.nodes[target]
+	_commands.reparent_node(_model.root, _scene_key, node, _model.path_key(index), dest)
 
 
 func _on_drag_cancelled() -> void:

@@ -10,11 +10,33 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54 tests).
 
 ---
 
-## v0.5.1: auto-save + Focus Selected (current)
+## v0.6: reparent by drag + layouts that survive renames and moves (current)
+
+Setup: `samples/small.tscn`, Mind Map tab.
+
+1. **Tests:** 54 tests, 54 passed.
+2. **Ghost chain:** drag `Camera` and hold it over `UI` for a moment. `UI` gets a white glow, a dashed line joins `UI` to `Camera`, the old link to `Player` fades, `Player`'s zone ring disappears, and the toolbar says "release to reparent under UI".
+3. **No flicker:** sweep `Camera` quickly across several nodes without stopping. Nothing arms until it rests on one (~0.15 s).
+4. **Reparent:** release over `UI`. In the Scene dock `Camera` is now the last child of `UI`; on the map it glides into `UI`'s fan as its last zone.
+5. **Back out:** move off a target before releasing. The glow and chain disappear and it's a normal zone drop again.
+6. **Undo/redo:** Ctrl+Z puts `Camera` back under `Player` at its old position in the order; Ctrl+Shift+Z redoes. Edit menu: "Mind Map: Reparent Camera under UI".
+7. **Name clash:** drag `Enemy1/Sprite` onto `Enemy2` (which has its own `Sprite`). It arrives as `Sprite2`. Undo restores the name and place.
+8. **Not allowed:** a node can't be dropped onto itself, its own parent (that's a normal zone drop), anything inside its own branch, or into instance insides; no glow appears there. The root can't be dragged.
+9. **Transforms kept:** in a 2D scene, reparent a Sprite2D under a moved/rotated Node2D. In the 2D view it stays where it was on screen (like the Scene dock).
+10. **Subtree layout follows:** give `Enemy1` a custom distance and collapse it, then reparent `Enemies` under `UI`. `Enemy1` keeps its distance and stays collapsed.
+11. **Rename in the Scene dock:** move a node further out on the map, then rename it in the Scene dock. It keeps its distance (and collapse state). The sidecar updates with the new name after ~1 s.
+12. **Reparent in the Scene dock:** drag a node with a custom distance onto another parent in the Scene dock. Its layout follows.
+13. **Move the scene file:** in the FileSystem dock, move `small.tscn` into a new folder (or rename it). Its sidecar moves to match under `.mindmap/`, and the map layout is unchanged. Move it back afterwards.
+14. **Move a folder:** rename the `samples` folder. All sidecars move with it. Rename it back.
+15. **Delete a scene:** duplicate `small.tscn`, give the copy a layout (move a node), then delete the copy in the FileSystem dock. Its sidecar is deleted too.
+
+---
+
+## v0.5.1: auto-save + Focus Selected
 
 Setup: `samples/small.tscn`, Mind Map tab. Keep `.mindmap/samples/small.tscn.json` open in a text editor that reloads on change (or watch `git status`).
 

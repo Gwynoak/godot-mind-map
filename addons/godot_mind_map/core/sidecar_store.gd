@@ -156,3 +156,33 @@ static func scene_uid_text(scene_path: String) -> String:
 	if id == ResourceUID.INVALID_ID:
 		return ""
 	return ResourceUID.id_to_text(id)
+
+
+## Move the sidecar when its scene file moves/renames. Returns OK when there
+## was nothing to move.
+static func move(old_scene_path: String, new_scene_path: String) -> Error:
+	var old_path: String = path_for(old_scene_path)
+	if not FileAccess.file_exists(old_path):
+		return OK
+	var new_path: String = path_for(new_scene_path)
+	var err: Error = DirAccess.make_dir_recursive_absolute(new_path.get_base_dir())
+	if err != OK and err != ERR_ALREADY_EXISTS:
+		return err
+	return DirAccess.rename_absolute(old_path, new_path)
+
+
+## True for scene file paths (the files that can have a sidecar).
+static func is_scene_file(path: String) -> bool:
+	return path.ends_with(".tscn") or path.ends_with(".scn")
+
+
+## Move a whole folder of sidecars when a project folder moves/renames.
+static func move_folder(old_folder: String, new_folder: String) -> Error:
+	var old_dir: String = (DIR + old_folder.trim_prefix("res://")).trim_suffix("/")
+	var new_dir: String = (DIR + new_folder.trim_prefix("res://")).trim_suffix("/")
+	if not DirAccess.dir_exists_absolute(old_dir):
+		return OK
+	var err: Error = DirAccess.make_dir_recursive_absolute(new_dir.get_base_dir())
+	if err != OK and err != ERR_ALREADY_EXISTS:
+		return err
+	return DirAccess.rename_absolute(old_dir, new_dir)

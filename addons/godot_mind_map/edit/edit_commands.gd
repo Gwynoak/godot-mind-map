@@ -5,6 +5,7 @@ extends RefCounted
 ## so a single Ctrl+Z restores both the scene and the map.
 
 const LayoutStore := preload("../core/layout_store.gd")
+const SceneModel := preload("../core/scene_model.gd")
 
 var _undo: EditorUndoRedoManager
 var _store: LayoutStore
@@ -30,6 +31,31 @@ func move_node(scene_root: Node, scene_key: String, node: Node, path: String,
 		_undo.add_undo_method(parent, "move_child", node, old_index)
 	_undo.add_do_method(_store, "set_override", scene_key, path, new_value)
 	_undo.add_undo_method(_store, "set_override", scene_key, path, old_value)
+	_undo.commit_action()
+
+
+## Make [param node] a child of [param new_parent] (it becomes the last
+## child, i.e. the last zone). Keeps its global transform, like the Scene dock.
+## The node's own manual distance is cleared (it starts fresh in the new fan);
+## distances of its subtree follow it through the plugin's path remapping.
+func reparent_node(scene_root: Node, scene_key: String, node: Node, old_path: String,
+		new_parent: Node) -> void:
+	var old_parent: Node = node.get_parent()
+	var old_index: int = node.get_index()
+	var old_name: String = String(node.name)
+	var new_name: String = SceneModel.unique_child_name(new_parent, old_name, node)
+	var old_value: Variant = _store.get_override(scene_key, old_path)
+	_undo.create_action("Mind Map: Reparent %s under %s" % [old_name, new_parent.name],
+			UndoRedo.MERGE_DISABLE, scene_root)
+	_undo.add_do_method(_store, "set_override", scene_key, old_path, null)
+	if new_name != old_name:
+		_undo.add_do_property(node, "name", new_name)
+	_undo.add_do_method(node, "reparent", new_parent, true)
+	_undo.add_undo_method(node, "reparent", old_parent, true)
+	if new_name != old_name:
+		_undo.add_undo_property(node, "name", old_name)
+	_undo.add_undo_method(old_parent, "move_child", node, old_index)
+	_undo.add_undo_method(_store, "set_override", scene_key, old_path, old_value)
 	_undo.commit_action()
 
 

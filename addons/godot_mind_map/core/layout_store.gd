@@ -146,3 +146,42 @@ func rename_scene(old_key: String, new_key: String) -> void:
 	_loaded[new_key] = true
 	if not keep_old:
 		_loaded.erase(old_key)
+
+
+## Move stored entries from old node paths to new ones for one scene
+## ([param mapping]: old path -> new path), across distances, fan rotations
+## and collapse choices. Two-phase, so swaps work; entries whose old path has
+## nothing stored are skipped (their destination is left alone).
+## Emits [signal changed] when anything moved.
+func remap_keys(scene_key: String, mapping: Dictionary) -> void:
+	var moved: bool = false
+	for store_dict: Dictionary in [_scenes, _rotations, _collapse]:
+		if not store_dict.has(scene_key):
+			continue
+		var data: Dictionary = store_dict[scene_key]
+		var carried: Dictionary = {}
+		for old_path: Variant in mapping:
+			if data.has(old_path):
+				carried[mapping[old_path]] = data[old_path]
+				data.erase(old_path)
+		for new_path: Variant in carried:
+			data[new_path] = carried[new_path]
+			moved = true
+	if moved:
+		changed.emit()
+
+
+## Rename a scene key for a moved/renamed scene file (data moves, nothing kept).
+func move_scene(old_key: String, new_key: String) -> void:
+	if old_key == new_key:
+		return
+	for d: Dictionary in [_scenes, _rotations, _collapse, _loaded]:
+		if d.has(old_key):
+			d[new_key] = d[old_key]
+			d.erase(old_key)
+
+
+## Drop everything for a scene (its file was deleted).
+func forget_scene(scene_key: String) -> void:
+	for d: Dictionary in [_scenes, _rotations, _collapse, _loaded]:
+		d.erase(scene_key)

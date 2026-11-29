@@ -29,6 +29,11 @@ signal rotate_preview(index: int, fan_rotation: float)
 signal fan_rotated(index: int, fan_rotation: float)
 ## The collapse/expand button of a node was clicked.
 signal collapse_toggled(index: int)
+## While dragging: the node will be reparented under [param target] on release
+## (-1 = not any more).
+signal reparent_preview(index: int, target: int)
+## Drag released over a reparent target.
+signal node_reparented(index: int, target: int)
 ## A node was clicked (pressed and released without dragging).
 ## [param additive]: Ctrl or Shift was held.
 signal node_clicked(index: int, additive: bool)
@@ -64,6 +69,8 @@ const PILL_AVOID_SHIFT: float = 0.95
 const SETTLE_RATE: float = 14.0
 ## Close enough to stop animating (world units).
 const SETTLE_EPSILON: float = 0.25
+## How long the dragged node must hover over a target before reparenting arms.
+const REPARENT_DELAY_MS: int = 150
 ## Focus pan speed (1/s); a little slower than node settling.
 const PAN_RATE: float = 10.0
 
@@ -107,6 +114,11 @@ var _click_moved: bool = false
 # Selection highlight: index -> 1 (selected) or 2 (selection hidden inside
 # this collapsed node).
 var _selected: Dictionary = {}
+# Reparent while dragging: node under the dragged one (candidate), since when,
+# and the armed target (after REPARENT_DELAY_MS), or -1.
+var _reparent_candidate: int = -1
+var _candidate_since_ms: int = 0
+var _reparent_target: int = -1
 # Smooth pan (Focus): target offset while gliding.
 var _pan_target := Vector2.ZERO
 var _pan_animating: bool = false
@@ -129,6 +141,11 @@ static func settle(from: Vector2, to: Vector2, rate: float, delta: float) -> Vec
 
 func _process(delta: float) -> void:
 	var busy: bool = false
+	if _gesture == Gesture.NODE_DRAG and _reparent_candidate >= 0 and _reparent_target < 0:
+		if Time.get_ticks_msec() - _candidate_since_ms >= REPARENT_DELAY_MS:
+			_arm_reparent(_reparent_candidate)
+		else:
+			busy = true
 	if _pan_animating:
 		_offset = settle(_offset, _pan_target, PAN_RATE, delta)
 		if _offset.distance_to(_pan_target) <= 0.5:
@@ -550,14 +567,18 @@ func _update_drag(screen_pos: Vector2) -> void:
 		order = LayoutEngine.zone_index_at(_layout, p, _drag_start_order, rot, to_world(screen_pos))
 	# Siblings re-flow (gliding) into the order the drop would create; the
 	# dragged node and its subtree follow the mouse directly.
+	if _reparent_target >= 0:
+		# Leaving this parent: siblings stay as they were.
+		order = _drag_start_order.find(i)
 	var preview_order: PackedInt32Array = _order_with(i, order)
 	var rel: Dictionary = LayoutEngine.zone_centers(_layout, p, preview_order)
 	rel[i] = value.x
 	_place({i: value}, {}, rel)
 	_snap_subtree(i)
 	_start_settle()
+	_update_reparent_candidate(i)
 	_drag_value = value
-	if order != _drag_order:
+	if order != _drag_order and _reparent_target < 0:
 		_drag_order = order
 		drag_preview.emit(i, order)
 	queue_redraw()
@@ -573,8 +594,47 @@ func _order_with(index: int, slot: int) -> PackedInt32Array:
 	return out
 
 
+## Track which node the dragged node hovers over; arm it after a short delay.
+func _update_reparent_candidate(i: int) -> void:
+	var over: int = _reparent_hit(i)
+	if over == _reparent_candidate:
+		return
+	_reparent_candidate = over
+	_candidate_since_ms = Time.get_ticks_msec()
+	if _reparent_target >= 0:
+		_reparent_target = -1
+		_drag_order = -1   # re-announce the zone preview
+		reparent_preview.emit(i, -1)
+		queue_redraw()
+	if over >= 0:
+		set_process(true)
+
+
+## Topmost allowed target under the dragged node's centre, or -1.
+func _reparent_hit(i: int) -> int:
+	var at: Vector2 = _positions[i]
+	for j: int in range(_display.size() - 1, -1, -1):
+		if j == i or not _model.can_reparent(i, j):
+			continue
+		if at.distance_to(_display[j]) <= maxf(_radii[j], 8.0 / _zoom):
+			return j
+	return -1
+
+
+func _arm_reparent(target: int) -> void:
+	_reparent_target = target
+	_drag_order = _drag_start_order.find(_press_index)
+	reparent_preview.emit(_press_index, target)
+	queue_redraw()
+
+
 func _finish_drag() -> void:
 	var i: int = _press_index
+	if _reparent_target >= 0:
+		var target: int = _reparent_target
+		_end_gesture()
+		node_reparented.emit(i, target)
+		return
 	var value: Vector2 = _drag_value
 	var order: int = _drag_order
 	# Store the zone centre as the angle; the node then glides into its zone.
@@ -619,6 +679,8 @@ func _cancel_gesture() -> void:
 
 
 func _end_gesture() -> void:
+	_reparent_candidate = -1
+	_reparent_target = -1
 	_gesture = Gesture.NONE
 	_press_index = -1
 	_drag_order = -1
@@ -654,7 +716,7 @@ func _draw() -> void:
 	var n: int = _positions.size()
 	var view := Rect2(Vector2.ZERO, size)
 
-	if _gesture == Gesture.NODE_DRAG:
+	if _gesture == Gesture.NODE_DRAG and _reparent_target < 0:
 		_draw_zones(_parents[_press_index], _drag_start_order, _drag_order)
 	elif _gesture == Gesture.ROTATE:
 		_draw_zones(_press_index, _children[_press_index], -1)
@@ -668,7 +730,10 @@ func _draw() -> void:
 		if not view.intersects(seg.grow(4.0)):
 			continue
 		var width: float = maxf(1.0, _radii[i] * 0.12 * _zoom)
-		draw_line(a, b, _style.link_color, width, true)
+		var link: Color = _style.link_color
+		if _reparent_target >= 0 and i == _press_index:
+			link.a *= 0.25   # this link is about to go
+		draw_line(a, b, link, width, true)
 
 	# Nodes.
 	for i: int in n:
@@ -716,6 +781,8 @@ func _draw() -> void:
 		_draw_label(node, center, i)
 
 	_draw_link_numbers(view)
+	if _gesture == Gesture.NODE_DRAG and _reparent_target >= 0:
+		_draw_reparent_preview(_reparent_target, _press_index)
 
 	if _gesture != Gesture.NODE_DRAG and _has_fan(_handle_owner):
 		_draw_handle(_handle_owner)
@@ -806,6 +873,24 @@ func _draw_wedge(center: Vector2, inner: float, outer: float, a0: float, a1: flo
 	for s: int in range(steps, -1, -1):
 		pts.append(center + Vector2.from_angle(lerpf(a0, a1, float(s) / float(steps))) * inner)
 	draw_colored_polygon(pts, col)
+
+
+## Drop-target aura and a dashed "ghost chain" from it to the dragged node.
+func _draw_reparent_preview(target: int, dragged: int) -> void:
+	var tc: Vector2 = to_screen(_display[target])
+	var dc: Vector2 = to_screen(_display[dragged])
+	var tr: float = _radii[target] * _zoom
+	var glow: Color = _style.hover_outline
+	glow.a = 0.25
+	draw_arc(tc, tr + 9.0, 0.0, TAU, 48, glow, 10.0, true)
+	glow.a = 0.85
+	draw_arc(tc, tr + 5.0, 0.0, TAU, 48, glow, 3.0, true)
+	var dir: Vector2 = (dc - tc).normalized()
+	var from: Vector2 = tc + dir * (tr + 5.0)
+	var to: Vector2 = dc - dir * (_radii[dragged] * _zoom)
+	var chain: Color = _style.hover_outline
+	chain.a = 0.8
+	draw_dashed_line(from, to, chain, 2.0, 8.0, true, true)
 
 
 ## "+N" pills on collapsed nodes (always), and a "−" on the hovered node.
