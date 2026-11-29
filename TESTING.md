@@ -10,11 +10,26 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56 tests).
 
 ---
 
-## v0.6.1: hold R to reparent, gravity ranges, slot choice (current)
+## v0.6.2: focus-loss fix + faster reparent mode (current)
+
+Fixes v0.6.1 item 15 and the lag in big scenes. v0.6.1 items 2–14 still apply.
+
+1. **Tests:** 56 tests, 56 passed.
+2. **Focus loss mid R-drag:** start an R-drag, alt-tab away, release R and the mouse, come back. The node has glided back to where it was, no circles, nothing changed.
+3. **Focus loss, R only:** hold R (circles showing), alt-tab, release R, come back. No circles.
+4. **Focus loss mid plain drag:** start a normal drag, alt-tab, release, come back. The node glides back; no stuck drag.
+5. **Release outside the editor:** start a drag, move the mouse off the editor window, release there, move back in. The drag is cancelled (node glides back).
+6. **Speed, large scene:** open `samples/large.tscn`, Frame All, R-drag a node with a big branch across the map. It should feel about as smooth as a plain drag.
+7. **Speed, zoomed in:** zoom in so circles are big, R-drag around. Still smooth.
+8. **Circles look:** circles are thinner, non-antialiased dashes now; the active one is still brighter and thicker.
+
+---
+
+## v0.6.1: hold R to reparent, gravity ranges, slot choice
 
 Replaces v0.6's hover-to-reparent. Items 6, 7 and 9–15 of v0.6 still apply (use R-drag where they say drag onto).
 Setup: `samples/small.tscn`, Mind Map tab.

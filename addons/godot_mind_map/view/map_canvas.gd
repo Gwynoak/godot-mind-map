@@ -123,6 +123,9 @@ var _reparent_mode: bool = false
 var _reparent_target: int = -1
 var _reparent_slot: int = -1
 var _last_drag_pos := Vector2.ZERO
+# Reparent mode: 1 where node j can receive the dragged node (built once per
+# drag/mode switch; can_reparent walks the scene tree, too slow per frame).
+var _receivers := PackedByteArray()
 # Smooth pan (Focus): target offset while gliding.
 var _pan_target := Vector2.ZERO
 var _pan_animating: bool = false
@@ -218,9 +221,19 @@ func _start_settle() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and _frame_pending:
 		frame_all()
-	elif what == NOTIFICATION_FOCUS_EXIT:
-		# The R release may never arrive once focus is gone.
-		_set_reparent_mode(false)
+	elif what == NOTIFICATION_FOCUS_EXIT or what == NOTIFICATION_APPLICATION_FOCUS_OUT \
+			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_on_focus_lost()
+
+
+## Key and mouse releases made while the editor is in the background never
+## arrive: drop any gesture in progress (it glides back) and leave reparent mode.
+func _on_focus_lost() -> void:
+	if _gesture == Gesture.NODE_DRAG or _gesture == Gesture.ROTATE:
+		_cancel_gesture()
+	elif _gesture != Gesture.NONE:
+		_end_gesture()
+	_set_reparent_mode(false)
 
 
 ## Highlight [param selected]: index -> 1 (selected node) or 2 (a selected
@@ -436,6 +449,8 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 	elif event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event
+		if _missed_release(mm):
+			return
 		match _gesture:
 			Gesture.PAN:
 				_stop_pan_animation()
@@ -465,6 +480,29 @@ func _gui_input(event: InputEvent) -> void:
 			if _gesture == Gesture.NODE_DRAG or _gesture == Gesture.ROTATE:
 				_cancel_gesture()
 				accept_event()
+
+
+## Safety net for releases lost elsewhere (focus changes the notifications
+## didn't catch): no button held means the gesture is over; R no longer held
+## means reparent mode is over. Returns true when a gesture was dropped.
+func _missed_release(mm: InputEventMouseMotion) -> bool:
+	if _reparent_mode and not Input.is_key_pressed(KEY_R):
+		_set_reparent_mode(false)
+	var left: bool = (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0
+	match _gesture:
+		Gesture.NODE_DRAG, Gesture.ROTATE:
+			if not left:
+				_cancel_gesture()
+				return true
+		Gesture.NODE_PRESS:
+			if not left:
+				_end_gesture()
+				return true
+		Gesture.PAN:
+			if mm.button_mask == 0:
+				_end_gesture()
+				return true
+	return false
 
 
 func _on_left_press(pos: Vector2) -> void:
@@ -627,14 +665,41 @@ func _can_receive(i: int, j: int) -> bool:
 	return _model.can_reparent(i, j)
 
 
+func _build_receivers(i: int) -> void:
+	var n: int = _display.size()
+	_receivers.resize(n)
+	_receivers.fill(0)
+	if not _model.can_reorder(i):
+		return
+	# Everything in the dragged branch is out; the rest only needs the owner check.
+	var banned := PackedByteArray()
+	banned.resize(n)
+	var stack := PackedInt32Array([i])
+	while not stack.is_empty():
+		var v: int = stack[stack.size() - 1]
+		stack.remove_at(stack.size() - 1)
+		banned[v] = 1
+		for c: int in _children[v]:
+			stack.append(c)
+	for j: int in n:
+		if banned[j] == 0 and _can_receive(i, j):
+			_receivers[j] = 1
+
+
+func _is_receiver(j: int) -> bool:
+	return j < _receivers.size() and _receivers[j] == 1
+
+
 ## Find the node whose gravity range holds the dragged node's centre (the one
 ## it's deepest into) and the slot its angle picks; announce changes.
 func _update_gravity(i: int) -> void:
 	var at: Vector2 = _positions[i]
 	var best: int = -1
 	var best_depth: float = INF
+	if _receivers.size() != _display.size():
+		_build_receivers(i)
 	for j: int in _display.size():
-		if not _can_receive(i, j):
+		if _receivers[j] == 0:
 			continue
 		var g: float = gravity_radius(j)
 		var depth: float = at.distance_to(_display[j]) / g
@@ -755,6 +820,7 @@ func _cancel_gesture() -> void:
 func _end_gesture() -> void:
 	_reparent_target = -1
 	_reparent_slot = -1
+	_receivers = PackedByteArray()
 	_gesture = Gesture.NONE
 	_press_index = -1
 	_drag_order = -1
@@ -957,29 +1023,41 @@ func _draw_wedge(center: Vector2, inner: float, outer: float, a0: float, a1: flo
 ## is brighter.
 func _draw_gravity_ranges() -> void:
 	var dragging: bool = _gesture == Gesture.NODE_DRAG
+	if dragging and _receivers.size() != _display.size():
+		_build_receivers(_press_index)
 	var view := Rect2(Vector2.ZERO, size)
+	# All faint circles go into one draw call: one call per dash was far too
+	# slow on big scenes.
+	var dashes := PackedVector2Array()
 	for j: int in _display.size():
-		if dragging and not _can_receive(_press_index, j):
+		if dragging and (_receivers[j] == 0 or j == _reparent_target):
 			continue
 		var c: Vector2 = to_screen(_display[j])
 		var g: float = gravity_radius(j) * _zoom
-		if not view.grow(g).has_point(c):
+		if g < 3.0 or not view.grow(g).has_point(c):
 			continue
+		_add_dashed_circle(dashes, c, g)
+	if not dashes.is_empty():
 		var col: Color = _style.hover_outline
 		col.a = 0.18
-		var w: float = 1.0
-		if dragging and j == _reparent_target:
-			col.a = 0.7
-			w = 2.0
-		_draw_dashed_circle(c, g, col, w)
+		draw_multiline(dashes, col, 1.0)
+	if dragging and _reparent_target >= 0:
+		var active := PackedVector2Array()
+		_add_dashed_circle(active, to_screen(_display[_reparent_target]),
+				gravity_radius(_reparent_target) * _zoom)
+		var hot: Color = _style.hover_outline
+		hot.a = 0.7
+		draw_multiline(active, hot, 2.0)
 
 
-func _draw_dashed_circle(center: Vector2, radius: float, col: Color, width: float) -> void:
-	var dashes: int = clampi(int(radius * TAU / 14.0), 12, 96)
+## Append a dashed circle to [param out] as line-segment pairs for draw_multiline.
+func _add_dashed_circle(out: PackedVector2Array, center: Vector2, radius: float) -> void:
+	var dashes: int = clampi(int(radius * TAU / 14.0), 8, 64)
 	var step: float = TAU / float(dashes)
 	for k: int in dashes:
 		var a0: float = float(k) * step
-		draw_arc(center, radius, a0, a0 + step * 0.55, 4, col, width, true)
+		out.append(center + Vector2.from_angle(a0) * radius)
+		out.append(center + Vector2.from_angle(a0 + step * 0.55) * radius)
 
 
 ## Reparent mode: the target's fan split into equal numbered slots (one more
