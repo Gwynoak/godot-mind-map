@@ -1,16 +1,20 @@
 @tool
 extends EditorPlugin
 ## Godot Mind Map: adds a "Mind Map" main-screen tab showing the edited scene
-## as a radial mind map. v0.1 is read-only.
+## as a radial mind map. v0.2: drag nodes to move them and reorder siblings.
 ##
 ## Wiring: editor signals mark the map dirty; it is rebuilt at most once per
 ## frame, and only while the tab is visible.
 
 const MainPanel := preload("view/main_panel.gd")
 const SceneModel := preload("core/scene_model.gd")
+const LayoutStore := preload("core/layout_store.gd")
+const EditCommands := preload("edit/edit_commands.gd")
 
 var _panel: MainPanel = null
 var _model: SceneModel = null
+var _store: LayoutStore = null
+var _commands: EditCommands = null
 var _root: Node = null
 var _visible: bool = false
 var _dirty: bool = false
@@ -19,7 +23,11 @@ var _watched: Array[Node] = []
 
 func _enter_tree() -> void:
 	_model = SceneModel.new()
+	_store = LayoutStore.new()
+	_store.changed.connect(_mark_dirty)
+	_commands = EditCommands.new(get_undo_redo(), _store)
 	_panel = MainPanel.new()
+	_panel.setup(_store, _commands)
 	_panel.apply_theme(EditorInterface.get_editor_theme())
 	_panel.refresh_requested.connect(_rebuild)
 	EditorInterface.get_editor_main_screen().add_child(_panel)
@@ -51,7 +59,11 @@ func _exit_tree() -> void:
 	if _panel != null:
 		_panel.queue_free()
 		_panel = null
+	if _store != null and _store.changed.is_connected(_mark_dirty):
+		_store.changed.disconnect(_mark_dirty)
 	_model = null
+	_store = null
+	_commands = null
 	_root = null
 
 

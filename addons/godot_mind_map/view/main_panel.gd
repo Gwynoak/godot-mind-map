@@ -1,12 +1,15 @@
 @tool
 extends VBoxContainer
 ## Main-screen panel: a small toolbar above the map canvas.
-## Remembers the view (pan/zoom) per scene for this editor session.
+## Remembers the view (pan/zoom) per scene for this editor session, and turns
+## canvas drops into undoable EditCommands.
 
 signal refresh_requested
 
 const SceneModel := preload("../core/scene_model.gd")
 const LayoutEngine := preload("../core/layout_engine.gd")
+const LayoutStore := preload("../core/layout_store.gd")
+const EditCommands := preload("../edit/edit_commands.gd")
 const MapCanvas := preload("map_canvas.gd")
 const MapStyle := preload("map_style.gd")
 
@@ -16,6 +19,8 @@ var _style: MapStyle
 var _model: SceneModel = null
 var _scene_key: String = ""
 var _views: Dictionary = {}
+var _store: LayoutStore = null
+var _commands: EditCommands = null
 
 
 func _init() -> void:
@@ -38,6 +43,12 @@ func _init() -> void:
 	refresh_btn.flat = true
 	refresh_btn.pressed.connect(_on_refresh_pressed)
 	bar.add_child(refresh_btn)
+	var reset_btn := Button.new()
+	reset_btn.text = "Reset Layout"
+	reset_btn.tooltip_text = "Put every node back in its automatic position (undoable)"
+	reset_btn.flat = true
+	reset_btn.pressed.connect(_on_reset_pressed)
+	bar.add_child(reset_btn)
 	bar.add_child(VSeparator.new())
 	_status = Label.new()
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -46,7 +57,15 @@ func _init() -> void:
 
 	_canvas = MapCanvas.new()
 	_canvas.hovered_changed.connect(_on_hovered_changed)
+	_canvas.drag_preview.connect(_on_drag_preview)
+	_canvas.node_dropped.connect(_on_node_dropped)
+	_canvas.drag_cancelled.connect(_on_drag_cancelled)
 	add_child(_canvas)
+
+
+func setup(store: LayoutStore, commands: EditCommands) -> void:
+	_store = store
+	_commands = commands
 
 
 func apply_theme(theme: Theme) -> void:
@@ -62,7 +81,7 @@ func show_model(model: SceneModel, scene_key: String) -> void:
 	_scene_key = scene_key
 	_model = model
 	var layout: Dictionary = LayoutEngine.compute(model.children)
-	_canvas.set_data(model, layout, _style)
+	_canvas.set_data(model, layout, _overrides_for(model, scene_key), _style)
 	if is_new_scene:
 		if _views.has(scene_key):
 			_canvas.set_view(_views[scene_key])
@@ -94,12 +113,75 @@ func _update_status(hovered: int) -> void:
 			extra += "  ·  script " + node_script.resource_path.get_file()
 		_status.text = "%s (%s)  ·  %s%s" % [node.name, node.get_class(), path, extra]
 	else:
-		_status.text = "%s  ·  %d nodes  ·  drag to pan, wheel to zoom, F to frame" % [
+		_status.text = "%s  ·  %d nodes  ·  drag a node to move/reorder it, drag empty space to pan, wheel to zoom, F to frame" % [
 				_model.root.name, _model.size()]
 
 
 func _on_hovered_changed(index: int) -> void:
 	_update_status(index)
+
+
+## Store overrides (by node path) -> canvas overrides (by model index).
+func _overrides_for(model: SceneModel, scene_key: String) -> Dictionary:
+	var out: Dictionary = {}
+	if _store == null:
+		return out
+	var by_path: Dictionary = _store.get_scene(scene_key)
+	if by_path.is_empty():
+		return out
+	for i: int in range(1, model.size()):
+		var key: String = model.path_key(i)
+		if by_path.has(key):
+			out[i] = by_path[key]
+	return out
+
+
+func _on_drag_preview(index: int, order_index: int) -> void:
+	if _model == null or not is_instance_valid(_model.nodes[index]):
+		return
+	var node: Node = _model.nodes[index]
+	var siblings: PackedInt32Array = _sibling_list(index)
+	var current: int = siblings.find(index)
+	var count: int = siblings.size()
+	if not _model.can_reorder(index):
+		_status.text = "Moving %s  ·  order can't change (inside an instanced scene)" % node.name
+	elif order_index == current:
+		_status.text = "Moving %s  ·  order unchanged (%d of %d)  ·  Esc cancels" % [node.name, current + 1, count]
+	else:
+		_status.text = "Moving %s  ·  release to reorder: %d → %d of %d  ·  Esc cancels" % [
+				node.name, current + 1, order_index + 1, count]
+
+
+func _on_node_dropped(index: int, value: Vector2, order_index: int) -> void:
+	if _model == null or _commands == null:
+		return
+	var item: Variant = _model.nodes[index]
+	if not is_instance_valid(item):
+		return
+	var node: Node = item
+	var new_index: int = node.get_index()
+	var siblings: PackedInt32Array = _sibling_list(index)
+	if _model.can_reorder(index) and order_index >= 0 and order_index != siblings.find(index):
+		var others: Array[Node] = []
+		for s: int in siblings:
+			if s != index:
+				others.append(_model.nodes[s])
+		new_index = SceneModel.godot_index_for(node, others, order_index)
+	_commands.move_node(_model.root, _scene_key, node, _model.path_key(index), value, new_index)
+
+
+func _on_drag_cancelled() -> void:
+	_update_status(-1)
+
+
+func _sibling_list(index: int) -> PackedInt32Array:
+	var parents: PackedInt32Array = LayoutEngine.parents_of(_model.children)
+	return _model.children[parents[index]]
+
+
+func _on_reset_pressed() -> void:
+	if _model != null and _commands != null and _scene_key != "":
+		_commands.reset_layout(_model.root, _scene_key)
 
 
 func _on_frame_pressed() -> void:

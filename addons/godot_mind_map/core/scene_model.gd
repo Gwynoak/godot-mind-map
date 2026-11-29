@@ -46,6 +46,35 @@ func is_shown(node: Node) -> bool:
 	return root.is_editable_instance(node_owner)
 
 
+## Path of [param node] relative to the root, used as a stable key ("." = root).
+func path_key(index: int) -> String:
+	if index == 0:
+		return "."
+	return String(root.get_path_to(nodes[index]))
+
+
+## True when the node at [param index] can be reordered under its parent
+## (it belongs to the edited scene itself, not to an instance's insides).
+func can_reorder(index: int) -> bool:
+	return index > 0 and nodes[index].owner == root
+
+
+## Godot child index that puts [param node] at position [param slot] among
+## [param others] (its shown siblings, in order, without [param node]).
+## Hidden siblings keep their places. The result is the final index for move_child().
+static func godot_index_for(node: Node, others: Array[Node], slot: int) -> int:
+	var current: int = node.get_index()
+	if others.is_empty():
+		return current
+	if slot < others.size():
+		# Insert before others[slot].
+		var anchor: int = others[slot].get_index()
+		return anchor - 1 if current < anchor else anchor
+	# Insert after the last shown sibling.
+	var last: int = others[others.size() - 1].get_index()
+	return last if current < last else last + 1
+
+
 func _add(node: Node) -> int:
 	var idx: int = nodes.size()
 	nodes.append(node)

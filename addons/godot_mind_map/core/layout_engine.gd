@@ -171,23 +171,74 @@ static func compute(children: Array[PackedInt32Array]) -> Dictionary:
 				offsets[v] = o
 				extents[v] = _enclosing_radius(o, radii[v], discs)
 
-		# Positions (top-down). The root's fan is centred opposite START_ANGLE,
-		# so its first child sits just clockwise of 12 o'clock.
-		angles[0] = START_ANGLE
-		positions[0] = Vector2.ZERO
-		for v: int in order:
-			var base: float = START_ANGLE + PI if parents[v] < 0 else angles[v]
-			for c: int in children[v]:
-				var a: float = base + rel_angles[c]
-				angles[c] = a
-				positions[c] = positions[v] + Vector2.from_angle(a) * distances[c]
-
-	return {
+	var layout: Dictionary = {
 		"positions": positions, "radii": radii, "angles": angles,
-		"distances": distances, "sectors": sectors,
+		"distances": distances, "sectors": sectors, "rel_angles": rel_angles,
 		"extents": extents, "offsets": offsets,
 		"depths": depths, "parents": parents,
 	}
+	place(layout, children)
+	return layout
+
+
+## Angle that a node's children are measured from: its incoming link, or for
+## the root a virtual link from below, so the root's fan starts at 12 o'clock.
+static func base_angle(index: int, parents: PackedInt32Array, angles: PackedFloat32Array) -> float:
+	if parents[index] < 0:
+		return START_ANGLE + PI
+	return angles[index]
+
+
+## Recomputes positions and incoming angles (top-down) from the fan data in
+## [param layout], applying manual [param overrides]:
+## index -> Vector2(angle relative to the parent's base angle, distance from the parent).
+## Because every child is placed relative to its parent's incoming link, moving
+## a node swings its whole subtree rigidly, and the clockwise order inside the
+## subtree never changes.
+static func place(layout: Dictionary, children: Array[PackedInt32Array], overrides: Dictionary = {}) -> void:
+	var parents: PackedInt32Array = layout["parents"]
+	var rel: PackedFloat32Array = layout["rel_angles"]
+	var dist: PackedFloat32Array = layout["distances"]
+	var n: int = parents.size()
+	var positions := PackedVector2Array()
+	var angles := PackedFloat32Array()
+	positions.resize(n)
+	angles.resize(n)
+	if n > 0:
+		angles[0] = START_ANGLE
+		positions[0] = Vector2.ZERO
+		for v: int in bfs_order(children):
+			var base: float = base_angle(v, parents, angles)
+			for c: int in children[v]:
+				var a: float = base + rel[c]
+				var d: float = dist[c]
+				if overrides.has(c):
+					var o: Vector2 = overrides[c]
+					a = base + o.x
+					d = o.y
+				angles[c] = a
+				positions[c] = positions[v] + Vector2.from_angle(a) * d
+	layout["positions"] = positions
+	layout["angles"] = angles
+
+
+## Override value (relative angle, distance) that puts node [param index] at
+## [param world_pos], given the current [param layout].
+static func local_polar(index: int, layout: Dictionary, world_pos: Vector2) -> Vector2:
+	var parents: PackedInt32Array = layout["parents"]
+	var angles: PackedFloat32Array = layout["angles"]
+	var positions: PackedVector2Array = layout["positions"]
+	var p: int = parents[index]
+	var offset: Vector2 = world_pos - positions[p]
+	var rel: float = wrapf(offset.angle() - base_angle(p, parents, angles), -PI, PI)
+	return Vector2(rel, offset.length())
+
+
+## Where node [param index] falls among its siblings, by clockwise order from
+## the parent's incoming link, at the current positions.
+static func drop_order_index(index: int, parents: PackedInt32Array, children: Array[PackedInt32Array], positions: PackedVector2Array) -> int:
+	var order: PackedInt32Array = child_order(parents[index], parents, children, positions)
+	return order.find(index)
 
 
 ## Direction the clockwise sweep starts from at [param index]:

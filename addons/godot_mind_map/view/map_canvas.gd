@@ -4,11 +4,19 @@ extends Control
 ##
 ## Map objects are drawn shapes with manual hit testing (no child Controls).
 ## World space = layout coordinates; screen = _offset + world * _zoom.
-## v0.1 is read-only: left or middle drag pans, the wheel zooms, F frames all.
+## Left-drag a node to move it (its subtree follows); left-drag empty space or
+## the root, or middle-drag anywhere, to pan. Wheel zooms, F frames all,
+## Esc cancels a drag.
 
 signal hovered_changed(index: int)
+## While dragging: where the node would land among its siblings.
+signal drag_preview(index: int, order_index: int)
+## Drag released: new override value and sibling order position.
+signal node_dropped(index: int, value: Vector2, order_index: int)
+signal drag_cancelled
 
 const SceneModel := preload("../core/scene_model.gd")
+const LayoutEngine := preload("../core/layout_engine.gd")
 const MapStyle := preload("map_style.gd")
 
 const ZOOM_MIN: float = 0.02
@@ -20,8 +28,13 @@ const LABEL_MAX_PX: int = 40
 const ICON_MIN_PX: float = 6.0
 const BADGE_MIN_PX: float = 14.0
 const LABEL_BOX_PX: float = 400.0
+const DRAG_THRESHOLD_PX: float = 4.0
+const PARENT_CLEARANCE: float = 4.0
 
 var _model: SceneModel = null
+var _layout: Dictionary = {}
+var _children: Array[PackedInt32Array] = []
+var _overrides: Dictionary = {}
 var _positions := PackedVector2Array()
 var _radii := PackedFloat32Array()
 var _parents := PackedInt32Array()
@@ -31,6 +44,13 @@ var _zoom: float = 1.0
 var _hovered: int = -1
 var _panning: bool = false
 var _frame_pending: bool = false
+# Drag state. _press_index >= 0 while the left button is down on a node.
+var _press_index: int = -1
+var _press_pos := Vector2.ZERO
+var _grab_offset := Vector2.ZERO
+var _dragging: bool = false
+var _drag_value := Vector2.ZERO
+var _drag_order: int = -1
 
 
 func _init() -> void:
@@ -46,18 +66,28 @@ func _notification(what: int) -> void:
 		frame_all()
 
 
-func set_data(model: SceneModel, layout: Dictionary, style: MapStyle) -> void:
+## [param overrides]: node index -> Vector2(relative angle, distance).
+func set_data(model: SceneModel, layout: Dictionary, overrides: Dictionary, style: MapStyle) -> void:
+	_end_drag()
 	_model = model
 	_style = style
-	_positions = layout.get("positions", PackedVector2Array())
-	_radii = layout.get("radii", PackedFloat32Array())
-	_parents = layout.get("parents", PackedInt32Array())
+	_layout = layout
+	_children = model.children
+	_overrides = overrides
+	LayoutEngine.place(_layout, _children, _overrides)
+	_positions = _layout.get("positions", PackedVector2Array())
+	_radii = _layout.get("radii", PackedFloat32Array())
+	_parents = _layout.get("parents", PackedInt32Array())
 	_set_hovered(-1)
 	queue_redraw()
 
 
 func clear() -> void:
+	_end_drag()
 	_model = null
+	_layout = {}
+	_children = []
+	_overrides = {}
 	_positions = PackedVector2Array()
 	_radii = PackedFloat32Array()
 	_parents = PackedInt32Array()
@@ -118,14 +148,35 @@ func _gui_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 			_zoom_at(mb.position, 1.0 / ZOOM_STEP)
 			accept_event()
-		elif mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				grab_focus()
+				var hit: int = hit_test(mb.position)
+				if hit > 0:
+					_press_index = hit
+					_press_pos = mb.position
+					_grab_offset = to_world(mb.position) - _positions[hit]
+				else:
+					_panning = true
+			else:
+				if _dragging:
+					_finish_drag()
+				_press_index = -1
+				_panning = false
+			accept_event()
+		elif mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_panning = mb.pressed
 			if mb.pressed:
 				grab_focus()
 			accept_event()
 	elif event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event
-		if _panning:
+		if _press_index > 0:
+			if not _dragging and mm.position.distance_to(_press_pos) >= DRAG_THRESHOLD_PX:
+				_dragging = true
+			if _dragging:
+				_update_drag(mm.position)
+		elif _panning:
 			_offset += mm.relative
 			queue_redraw()
 		else:
@@ -135,6 +186,53 @@ func _gui_input(event: InputEvent) -> void:
 		if key.pressed and not key.echo and key.keycode == KEY_F:
 			frame_all()
 			accept_event()
+		elif key.pressed and key.keycode == KEY_ESCAPE and _dragging:
+			_cancel_drag()
+			accept_event()
+
+
+func _update_drag(screen_pos: Vector2) -> void:
+	var i: int = _press_index
+	var p: int = _parents[i]
+	var target: Vector2 = to_world(screen_pos) - _grab_offset
+	var value: Vector2 = LayoutEngine.local_polar(i, _layout, target)
+	# Keep the node clear of its parent's disc.
+	value.y = maxf(value.y, _radii[p] + _radii[i] + PARENT_CLEARANCE)
+	_drag_value = value
+	var preview: Dictionary = _overrides.duplicate()
+	preview[i] = value
+	LayoutEngine.place(_layout, _children, preview)
+	_positions = _layout["positions"]
+	var order: int = LayoutEngine.drop_order_index(i, _parents, _children, _positions)
+	if order != _drag_order:
+		_drag_order = order
+		drag_preview.emit(i, order)
+	queue_redraw()
+
+
+func _finish_drag() -> void:
+	var i: int = _press_index
+	var value: Vector2 = _drag_value
+	var order: int = _drag_order
+	_dragging = false
+	_press_index = -1
+	_drag_order = -1
+	# The preview stays on screen until the rebuild from the committed action arrives.
+	node_dropped.emit(i, value, order)
+
+
+func _cancel_drag() -> void:
+	_end_drag()
+	LayoutEngine.place(_layout, _children, _overrides)
+	_positions = _layout.get("positions", PackedVector2Array())
+	drag_cancelled.emit()
+	queue_redraw()
+
+
+func _end_drag() -> void:
+	_dragging = false
+	_press_index = -1
+	_drag_order = -1
 
 
 func _zoom_at(screen_pos: Vector2, factor: float) -> void:
@@ -187,13 +285,13 @@ func _draw() -> void:
 			outline = _style.root_outline
 		elif _model.is_instance[i] == 1:
 			outline = _style.instance_outline
-		if i == _hovered:
+		if i == _hovered or (_dragging and i == _press_index):
 			outline = _style.hover_outline
 		draw_circle(center, maxf(r, 1.5), _style.node_fill, true, -1.0, true)
 		if r >= 3.0:
 			var segments: int = clampi(int(r * 0.8), 12, 64)
 			var ow: float = maxf(1.0, r * 0.08)
-			if i == 0 or i == _hovered:
+			if i == 0 or i == _hovered or (_dragging and i == _press_index):
 				ow *= 1.6
 			draw_arc(center, r, 0.0, TAU, segments, outline, ow, true)
 		_draw_icon(node, center, r)

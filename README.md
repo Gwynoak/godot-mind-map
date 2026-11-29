@@ -2,7 +2,7 @@
 
 A Godot editor plugin that shows the edited scene as a **radial mind map** in its own main-screen tab (beside 2D, 3D and Script).
 
-> **Status: v0.1, read-only preview.** The map mirrors the current scene. Editing (drag to reorder, connecting signals, and so on) arrives in later versions.
+> **Status: v0.2.** The map mirrors the current scene. Drag nodes to move them (their subtree follows) and to reorder siblings. Selection, Inspector access and signal connections arrive in later versions. See `TESTING.md` for the test checklists.
 
 ## Requirements
 - Latest stable Godot 4 (developed against **4.7.x**). Older versions are not supported.
@@ -15,9 +15,12 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 
 | Control | Action |
 |---|---|
-| Left or middle drag | Pan |
+| Left-drag a node | Move it; its subtree follows. Dropping past a sibling reorders it (undoable) |
+| Esc while dragging | Cancel the drag |
+| Left-drag empty space / the root, or middle-drag | Pan |
 | Mouse wheel | Zoom (towards the cursor) |
 | **F** / *Frame All* | Fit the whole map |
+| *Reset Layout* | Put every node back in its automatic place (undoable) |
 | Hover | Shows the node's name, type, path, instance and script in the toolbar |
 
 ## How the map reads
@@ -44,6 +47,8 @@ addons/godot_mind_map/
   plugin.gd            EditorPlugin: main-screen tab and editor wiring
   core/scene_model.gd  read-only snapshot of the edited scene tree
   core/layout_engine.gd pure radial ("balloon") layout + ordering math
+  core/layout_store.gd manual positions (session; saved to file in v0.4)
+  edit/edit_commands.gd every scene/layout change, through undo/redo
   view/main_panel.gd   toolbar + canvas
   view/map_canvas.gd   drawing, pan/zoom, hit testing
   view/map_style.gd    editor-theme colours, fonts and icons
