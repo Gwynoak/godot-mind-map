@@ -27,6 +27,8 @@ signal drag_cancelled
 signal rotate_preview(index: int, fan_rotation: float)
 ## Fan rotation released.
 signal fan_rotated(index: int, fan_rotation: float)
+## The collapse/expand button of a node was clicked.
+signal collapse_toggled(index: int)
 
 const SceneModel := preload("../core/scene_model.gd")
 const LayoutEngine := preload("../core/layout_engine.gd")
@@ -48,6 +50,8 @@ const HANDLE_RADIUS_PX: float = 10.0
 const HANDLE_GAP_PX: float = 14.0
 const HANDLE_KEEP_PX: float = 40.0
 const ZONE_ARC_STEP: float = 0.08
+const COLLAPSE_RADIUS_PX: float = 9.0
+const COLLAPSE_GAP_PX: float = 12.0
 ## Settling speed (1/s): higher = faster. ~14 settles in about a quarter second.
 const SETTLE_RATE: float = 14.0
 ## Close enough to stop animating (world units).
@@ -81,7 +85,7 @@ var _grab_offset := Vector2.ZERO
 var _drag_value := Vector2.ZERO
 var _drag_order: int = -1
 var _drag_start_order := PackedInt32Array()
-# Parent whose "1" handle is shown (Zones mode), or -1.
+# Parent whose "1" handle (and collapse button) is shown on hover, or -1.
 var _handle_owner: int = -1
 var _rotate_start_angle: float = 0.0
 var _rotate_start_value: float = 0.0
@@ -168,6 +172,10 @@ func set_data(model: SceneModel, layout: Dictionary, overrides: Dictionary, rota
 			var id: int = _display_ids[i]
 			if id != 0 and previous.has(id):
 				_display[i] = previous[id]
+			elif i > 0:
+				# New on the map (expanded, added, undone): grow out of the
+				# parent. Parents always have lower indices, so theirs is set.
+				_display[i] = _display[_parents[i]]
 		_start_settle()
 	if _handle_owner >= _positions.size():
 		_handle_owner = -1
@@ -273,6 +281,35 @@ func _has_fan(index: int) -> bool:
 	return index >= 0 and index < _children.size() and _children[index].size() >= 2
 
 
+## True when [param index] gets a collapse/expand button (not the root).
+func _has_button(index: int) -> bool:
+	return index > 0 and _model != null and index < _model.size() and _model.has_any_children(index)
+
+
+## Screen position of the collapse/expand button: the end of the node's fan
+## (opposite the "1" handle). For the root's children fan this is the far side.
+func _button_screen_pos(index: int) -> Vector2:
+	var angles: PackedFloat32Array = _layout["angles"]
+	var base: float = LayoutEngine.base_angle(index, _parents, angles) + _rotation_of(index)
+	var end: float = base + LayoutEngine.fan_span(index, _parents) * 0.5
+	var r: float = _radii[index] * _zoom + COLLAPSE_GAP_PX
+	return to_screen(_display[index]) + Vector2.from_angle(end) * r
+
+
+## Node whose collapse button is under [param pos], or -1. Collapsed nodes
+## always show their button; others only while hovered.
+func _button_hit(pos: Vector2) -> int:
+	if _model == null:
+		return -1
+	if _has_button(_handle_owner) and pos.distance_to(_button_screen_pos(_handle_owner)) <= COLLAPSE_RADIUS_PX:
+		return _handle_owner
+	for i: int in range(1, _display.size()):
+		if _model.is_collapsed[i] == 1 and _radii[i] * _zoom >= COLLAPSE_RADIUS_PX * 0.6:
+			if pos.distance_to(_button_screen_pos(i)) <= COLLAPSE_RADIUS_PX * 1.4:
+				return i
+	return -1
+
+
 # --- Input ----------------------------------------------------------------
 
 func _gui_input(event: InputEvent) -> void:
@@ -329,7 +366,12 @@ func _gui_input(event: InputEvent) -> void:
 func _on_left_press(pos: Vector2) -> void:
 	if _model == null:
 		return
-	# The "1" handle wins over everything under it.
+	# Collapse/expand buttons, then the "1" handle, win over what's under them.
+	var button: int = _button_hit(pos)
+	if button > 0:
+		_gesture = Gesture.NONE
+		collapse_toggled.emit(button)
+		return
 	if _has_fan(_handle_owner) and pos.distance_to(_handle_screen_pos(_handle_owner)) <= HANDLE_RADIUS_PX:
 		_gesture = Gesture.ROTATE
 		_press_index = _handle_owner
@@ -362,7 +404,7 @@ func _update_hover(pos: Vector2) -> void:
 	var hit: int = hit_test(pos)
 	_set_hovered(hit)
 	var owner_before: int = _handle_owner
-	if _has_fan(hit):
+	if _has_fan(hit) or _has_button(hit):
 		_handle_owner = hit
 	elif _handle_owner >= 0:
 		var center: Vector2 = to_screen(_display[_handle_owner])
@@ -547,6 +589,11 @@ func _draw() -> void:
 		var emphasised: bool = i == _hovered or _is_dragged(i)
 		if emphasised:
 			outline = _style.hover_outline
+		if _model.is_collapsed[i] == 1 and r >= 3.0:
+			# Folded look: a second disc peeking out behind.
+			var behind: Vector2 = center + Vector2(r * 0.22, r * 0.22)
+			draw_circle(behind, r, _style.node_fill.darkened(0.25), true, -1.0, true)
+			draw_arc(behind, r, 0.0, TAU, clampi(int(r * 0.8), 12, 64), _style.node_outline, maxf(1.0, r * 0.06), true)
 		draw_circle(center, maxf(r, 1.5), _style.node_fill, true, -1.0, true)
 		if r >= 3.0:
 			var segments: int = clampi(int(r * 0.8), 12, 64)
@@ -562,6 +609,7 @@ func _draw() -> void:
 
 	if _gesture != Gesture.NODE_DRAG and _has_fan(_handle_owner):
 		_draw_handle(_handle_owner)
+	_draw_collapse_buttons(view)
 
 
 ## Numbered pills on each hierarchy link: the child's position among its
@@ -648,6 +696,36 @@ func _draw_wedge(center: Vector2, inner: float, outer: float, a0: float, a1: flo
 	for s: int in range(steps, -1, -1):
 		pts.append(center + Vector2.from_angle(lerpf(a0, a1, float(s) / float(steps))) * inner)
 	draw_colored_polygon(pts, col)
+
+
+## "+N" pills on collapsed nodes (always), and a "−" on the hovered node.
+func _draw_collapse_buttons(view: Rect2) -> void:
+	if _style.font == null or _gesture == Gesture.NODE_DRAG:
+		return
+	for i: int in range(1, _display.size()):
+		if _model.is_collapsed[i] != 1 or _radii[i] * _zoom < COLLAPSE_RADIUS_PX * 0.6:
+			continue
+		var at: Vector2 = _button_screen_pos(i)
+		if view.has_point(at):
+			_draw_pill(at, "+%d" % _model.hidden_count[i], _style.root_outline, _style.background)
+	if _has_button(_handle_owner) and _model.is_collapsed[_handle_owner] == 0:
+		_draw_pill(_button_screen_pos(_handle_owner), "−", _style.node_fill, _style.label_color)
+
+
+func _draw_pill(at: Vector2, text: String, fill: Color, text_color: Color) -> void:
+	var font_size: int = 12
+	var w: float = maxf(COLLAPSE_RADIUS_PX * 2.0, _style.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 8.0)
+	var h: float = COLLAPSE_RADIUS_PX * 2.0
+	var rect := Rect2(at - Vector2(w, h) * 0.5, Vector2(w, h))
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = _style.node_outline
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(int(h * 0.5))
+	box.anti_aliasing = true
+	draw_style_box(box, rect)
+	draw_string(_style.font, Vector2(rect.position.x, at.y + float(font_size) * 0.36), text,
+			HORIZONTAL_ALIGNMENT_CENTER, w, font_size, text_color)
 
 
 ## The "1" handle: drag it round the parent to turn the fan of zones.

@@ -2,7 +2,7 @@
 
 A Godot editor plugin that shows the edited scene as a **radial mind map** in its own main-screen tab (beside 2D, 3D and Script).
 
-> **Status: v0.2.3.** The map mirrors the current scene. Drag a child into one of its parent's numbered zones to reorder it; its subtree follows, and everything glides into place. Selection, Inspector access and signal connections arrive in later versions. See `TESTING.md` for the test checklists.
+> **Status: v0.3.** The map mirrors the current scene. Drag a child into one of its parent's numbered zones to reorder it; its subtree follows, and everything glides into place. Selection, Inspector access and signal connections arrive in later versions. See `TESTING.md` for the test checklists.
 
 ## Requirements
 - Latest stable Godot 4 (developed against **4.7.x**). Older versions are not supported.
@@ -18,6 +18,9 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 | Left-drag a node | A ring of numbered zones appears round its parent; siblings re-flow live; on release it glides into its zone (undoable). Its distance from the parent is kept |
 | Hover a parent, drag its **1** handle | Turn the parent's fan, so zone 1 starts elsewhere (undoable) |
 | Link numbers | Every link shows the child's order (1, 2, 3…) |
+| Hover a node with children, click its **−** | Collapse it: its branch folds away and it shows a **+N** pill |
+| Click a **+N** pill | Expand the node again (children grow back out) |
+| *Expand All* / *Collapse All* | Open everything / fold every node with children except the root |
 | Esc while dragging | Cancel the drag |
 | Left-drag empty space / the root, or middle-drag | Pan |
 | Mouse wheel | Zoom (towards the cursor) |
@@ -31,6 +34,7 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 - Child order is shown by the numbers on the links and by the zones (zone 1, 2, 3… clockwise from the "1" handle).
 - Children are at most 75% of their parent's size and shrink further in crowded fans.
 - Outline colours: accent = scene root, warning colour = instanced scene. Badges show scripts and instances.
+- Collapsed nodes look stacked and carry a **+N** pill. Instances with Editable Children start collapsed.
 
 ## Use in your own project
 Copy `addons/godot_mind_map/` into your project's `addons/` folder and enable it under Project Settings → Plugins.

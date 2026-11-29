@@ -15,19 +15,79 @@ var is_instance := PackedByteArray()
 var has_script := PackedByteArray()
 ## current_state() as it was when the model was built.
 var state_at_build := PackedByteArray()
+## Filtered models only (see build_filtered): 1 when the node is collapsed.
+var is_collapsed := PackedByteArray()
+## Filtered models only: how many direct children are hidden by the collapse.
+var hidden_count := PackedInt32Array()
+## Filtered models only: index of each node in the full model.
+var source_index := PackedInt32Array()
 
 
 func build(scene_root: Node) -> void:
-	root = scene_root
-	nodes.clear()
-	children.clear()
-	is_instance = PackedByteArray()
-	has_script = PackedByteArray()
+	_reset(scene_root)
 	if scene_root == null:
 		state_at_build = PackedByteArray()
 		return
 	_add(scene_root)
 	state_at_build = current_state()
+
+
+## Copy of [param source] (a full model) without the descendants of collapsed
+## nodes. [param collapsed]: source index -> true. Collapsed nodes keep their
+## place but get no children here; is_collapsed / hidden_count say so.
+## source is typed loosely because a script can't name its own type without
+## a class_name.
+func build_filtered(source: RefCounted, collapsed: Dictionary) -> void:
+	var src_root: Node = source.get("root")
+	_reset(src_root)
+	state_at_build = PackedByteArray()
+	var src_nodes: Array[Node] = source.get("nodes")
+	if src_root == null or src_nodes.is_empty():
+		return
+	_add_filtered(source, 0, collapsed)
+
+
+func _reset(scene_root: Node) -> void:
+	root = scene_root
+	nodes.clear()
+	children.clear()
+	is_instance = PackedByteArray()
+	has_script = PackedByteArray()
+	is_collapsed = PackedByteArray()
+	hidden_count = PackedInt32Array()
+	source_index = PackedInt32Array()
+
+
+func _add_filtered(source: RefCounted, si: int, collapsed: Dictionary) -> int:
+	var src_nodes: Array[Node] = source.get("nodes")
+	var src_children: Array[PackedInt32Array] = source.get("children")
+	var src_instance: PackedByteArray = source.get("is_instance")
+	var src_script: PackedByteArray = source.get("has_script")
+	var idx: int = nodes.size()
+	nodes.append(src_nodes[si])
+	children.append(PackedInt32Array())
+	is_instance.append(src_instance[si])
+	has_script.append(src_script[si])
+	source_index.append(si)
+	var src_kids: PackedInt32Array = src_children[si]
+	if collapsed.has(si) and not src_kids.is_empty():
+		is_collapsed.append(1)
+		hidden_count.append(src_kids.size())
+		return idx
+	is_collapsed.append(0)
+	hidden_count.append(0)
+	var kids := PackedInt32Array()
+	for c: int in src_kids:
+		kids.append(_add_filtered(source, c, collapsed))
+	children[idx] = kids
+	return idx
+
+
+## True when the node has children in the scene (shown or collapsed away).
+func has_any_children(index: int) -> bool:
+	if not children[index].is_empty():
+		return true
+	return index < hidden_count.size() and hidden_count[index] > 0
 
 
 func size() -> int:
@@ -104,6 +164,9 @@ func _add(node: Node) -> int:
 	children.append(PackedInt32Array())
 	is_instance.append(1 if (node != root and node.scene_file_path != "") else 0)
 	has_script.append(1 if node.get_script() != null else 0)
+	is_collapsed.append(0)
+	hidden_count.append(0)
+	source_index.append(idx)
 	var kids := PackedInt32Array()
 	for child: Node in node.get_children():
 		if is_shown(child):

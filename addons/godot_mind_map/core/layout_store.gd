@@ -5,12 +5,14 @@ extends RefCounted
 ## Per scene key: { node path (String) : Vector2(relative angle, distance) }.
 ## Values are relative to the parent's incoming link (see LayoutEngine.place).
 ## Also per scene: { parent path : fan rotation in radians } for Zones mode.
-## Changed only through EditCommands, so every change is undoable.
+## Changed only through EditCommands, so every change is undoable, except
+## collapse state: that is view state (like pan/zoom) and set directly.
 
 signal changed
 
 var _scenes: Dictionary = {}
 var _rotations: Dictionary = {}
+var _collapse: Dictionary = {}
 
 
 ## The overrides for [param scene_key] (a copy; edit through the setters).
@@ -68,4 +70,24 @@ func set_rotation(scene_key: String, path: String, value: Variant) -> void:
 ## Replace all fan rotations of a scene (used by Reset layout and its undo).
 func set_rotations(scene_key: String, data: Dictionary) -> void:
 	_rotations[scene_key] = data.duplicate()
+	changed.emit()
+
+
+## Collapse choice for one node: true/false, or null when it follows the
+## default (instances with Editable Children start collapsed).
+func get_collapsed(scene_key: String, path: String) -> Variant:
+	var data: Dictionary = _collapse.get(scene_key, {})
+	return data.get(path, null)
+
+
+func set_collapsed(scene_key: String, path: String, value: bool) -> void:
+	var data: Dictionary = _collapse.get(scene_key, {})
+	data[path] = value
+	_collapse[scene_key] = data
+	changed.emit()
+
+
+## Replace all collapse choices of a scene (Expand All / Collapse All).
+func set_collapse_scene(scene_key: String, data: Dictionary) -> void:
+	_collapse[scene_key] = data.duplicate()
 	changed.emit()

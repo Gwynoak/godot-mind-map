@@ -10,11 +10,32 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36 tests).
 
 ---
 
-## v0.2.3: zones only, always-on numbers, graceful float (current)
+## v0.3: collapse / expand (current)
+
+New: a collapse button on every node with children, "+N" pills on collapsed nodes, and *Expand All* / *Collapse All* in the toolbar.
+Setup: `samples/small.tscn`, Mind Map tab.
+
+1. **Tests:** 36 tests, 36 passed.
+2. **Button on hover:** hover `Enemies`. A small "−" pill appears at the end of its fan (the opposite end from its "1" handle). Hover `Player`: same. Hover a leaf (`Sprite`): no button. The root never gets one.
+3. **Collapse:** click `Enemies`' "−". Its children disappear, `Enemies` gets a stacked "folded" look and an accent "+2" pill, and the rest of the map glides into the freed space.
+4. **Expand:** click the "+2". `Enemy1` and `Enemy2` grow out of `Enemies` and glide into place.
+5. **Hover info:** hovering a collapsed node shows "collapsed (N hidden)" in the toolbar.
+6. **Collapse All / Expand All:** *Collapse All* folds every node with children except the root. *Expand All* opens everything.
+7. **Editable Children default:** in `mixed.tscn`, turn on Editable Children for `LevelA`. Within about half a second `LevelA` shows a "+3" pill (collapsed by default) instead of spilling its insides. Click it to expand.
+8. **Choice remembered:** collapse `Spawner`, switch to another scene tab and back. It's still collapsed (for this editor session).
+9. **Not in undo:** collapsing/expanding doesn't add Ctrl+Z steps and doesn't mark the scene as modified (*).
+10. **Reset Layout leaves collapse alone:** collapse something, *Reset Layout*. Positions reset; the node stays collapsed.
+11. **Drag with collapse:** drag a collapsed node into another zone. It reorders normally; its pill follows it.
+12. **Large scene:** in `large.tscn`, *Collapse All*, then expand a few branches. Everything stays smooth.
+13. **Feel:** pill size/placement OK? Should collapsed nodes show the direct child count (now) or the total hidden?
+
+---
+
+## v0.2.3: zones only, always-on numbers, graceful float
 
 The toolbar no longer has *Zones/Free* or *Numbers*: zones and numbers are simply how the map works now.
 Setup: `samples/small.tscn`, Mind Map tab.

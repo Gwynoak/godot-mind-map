@@ -16,6 +16,9 @@ const MapStyle := preload("map_style.gd")
 var _canvas: MapCanvas
 var _status: Label
 var _style: MapStyle
+## The full scene model (from the plugin) and the visible one (collapsed
+## branches removed) that the canvas draws.
+var _full: SceneModel = null
 var _model: SceneModel = null
 var _scene_key: String = ""
 var _views: Dictionary = {}
@@ -50,6 +53,19 @@ func _init() -> void:
 	reset_btn.pressed.connect(_on_reset_pressed)
 	bar.add_child(reset_btn)
 	bar.add_child(VSeparator.new())
+	var expand_btn := Button.new()
+	expand_btn.text = "Expand All"
+	expand_btn.tooltip_text = "Open every collapsed node"
+	expand_btn.flat = true
+	expand_btn.pressed.connect(_on_expand_all_pressed)
+	bar.add_child(expand_btn)
+	var collapse_btn := Button.new()
+	collapse_btn.text = "Collapse All"
+	collapse_btn.tooltip_text = "Fold every node with children (except the root)"
+	collapse_btn.flat = true
+	collapse_btn.pressed.connect(_on_collapse_all_pressed)
+	bar.add_child(collapse_btn)
+	bar.add_child(VSeparator.new())
 	_status = Label.new()
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.clip_text = true
@@ -62,6 +78,7 @@ func _init() -> void:
 	_canvas.drag_cancelled.connect(_on_drag_cancelled)
 	_canvas.rotate_preview.connect(_on_rotate_preview)
 	_canvas.fan_rotated.connect(_on_fan_rotated)
+	_canvas.collapse_toggled.connect(_on_collapse_toggled)
 	add_child(_canvas)
 
 
@@ -75,12 +92,16 @@ func apply_theme(theme: Theme) -> void:
 	_canvas.queue_redraw()
 
 
-## Show [param model] (already built). Restores the scene's last view, or frames it.
-func show_model(model: SceneModel, scene_key: String) -> void:
+## Show [param full] (the whole scene, already built), minus collapsed
+## branches. Restores the scene's last view, or frames it.
+func show_model(full: SceneModel, scene_key: String) -> void:
 	if scene_key != _scene_key and _scene_key != "":
 		_views[_scene_key] = _canvas.get_view()
 	var is_new_scene: bool = scene_key != _scene_key
 	_scene_key = scene_key
+	_full = full
+	var model := SceneModel.new()
+	model.build_filtered(full, _collapsed_set(full, scene_key))
 	_model = model
 	var layout: Dictionary = LayoutEngine.compute(model.children)
 	_canvas.set_data(model, layout, _overrides_for(model, scene_key), _rotations_for(model, scene_key),
@@ -97,6 +118,7 @@ func show_empty(message: String) -> void:
 	if _scene_key != "":
 		_views[_scene_key] = _canvas.get_view()
 	_scene_key = ""
+	_full = null
 	_model = null
 	_canvas.clear()
 	_status.text = message
@@ -114,6 +136,8 @@ func _update_status(hovered: int) -> void:
 		if _model.has_script[hovered] == 1:
 			var node_script: Script = node.get_script()
 			extra += "  ·  script " + node_script.resource_path.get_file()
+		if _model.is_collapsed[hovered] == 1:
+			extra += "  ·  collapsed (%d hidden)" % _model.hidden_count[hovered]
 		_status.text = "%s (%s)  ·  %s%s" % [node.name, node.get_class(), path, extra]
 	else:
 		_status.text = "%s  ·  %d nodes  ·  %s  ·  drag empty space to pan, wheel to zoom, F to frame" % [
@@ -141,6 +165,55 @@ func _overrides_for(model: SceneModel, scene_key: String) -> Dictionary:
 		if by_path.has(key):
 			out[i] = by_path[key]
 	return out
+
+
+## Default collapse: an instance whose Editable Children are on starts folded.
+func _default_collapsed(full: SceneModel, i: int) -> bool:
+	if i == 0 or full.children[i].is_empty() or full.is_instance[i] != 1:
+		return false
+	var item: Variant = full.nodes[i]
+	return is_instance_valid(item) and full.root.is_editable_instance(item as Node)
+
+
+## Full-model indices of the nodes that are collapsed right now.
+func _collapsed_set(full: SceneModel, scene_key: String) -> Dictionary:
+	var out: Dictionary = {}
+	for i: int in range(1, full.size()):
+		if full.children[i].is_empty():
+			continue
+		var collapsed: bool = _default_collapsed(full, i)
+		if _store != null:
+			var choice: Variant = _store.get_collapsed(scene_key, full.path_key(i))
+			if typeof(choice) == TYPE_BOOL:
+				collapsed = choice
+		if collapsed:
+			out[i] = true
+	return out
+
+
+func _on_collapse_toggled(index: int) -> void:
+	if _model == null or _store == null or index <= 0:
+		return
+	var collapse: bool = _model.is_collapsed[index] == 0
+	_store.set_collapsed(_scene_key, _model.path_key(index), collapse)
+
+
+func _set_all_collapsed(collapse: bool) -> void:
+	if _full == null or _store == null or _scene_key == "":
+		return
+	var data: Dictionary = {}
+	for i: int in range(1, _full.size()):
+		if not _full.children[i].is_empty():
+			data[_full.path_key(i)] = collapse
+	_store.set_collapse_scene(_scene_key, data)
+
+
+func _on_expand_all_pressed() -> void:
+	_set_all_collapsed(false)
+
+
+func _on_collapse_all_pressed() -> void:
+	_set_all_collapsed(true)
 
 
 ## Store fan rotations (by parent path) -> canvas rotations (by model index).
