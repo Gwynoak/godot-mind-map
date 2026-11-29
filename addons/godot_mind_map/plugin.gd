@@ -1,7 +1,7 @@
 @tool
 extends EditorPlugin
 ## Godot Mind Map: adds a "Mind Map" main-screen tab showing the edited scene
-## as a radial mind map. v0.2: drag nodes to move them and reorder siblings.
+## as a radial mind map: zones ordering, collapse/expand, selection sync.
 ##
 ## Wiring: editor signals mark the map dirty; it is rebuilt at most once per
 ## frame, and only while the tab is visible.
@@ -35,6 +35,8 @@ func _enter_tree() -> void:
 	_panel.setup(_store, _commands)
 	_panel.apply_theme(EditorInterface.get_editor_theme())
 	_panel.refresh_requested.connect(_rebuild)
+	_panel.select_requested.connect(_on_select_requested)
+	_panel.clear_selection_requested.connect(_on_clear_selection_requested)
 	EditorInterface.get_editor_main_screen().add_child(_panel)
 	_panel.hide()
 
@@ -44,6 +46,7 @@ func _enter_tree() -> void:
 	tree.node_removed.connect(_on_tree_node_event)
 	tree.node_renamed.connect(_on_tree_node_event)
 	EditorInterface.get_base_control().theme_changed.connect(_on_editor_theme_changed)
+	EditorInterface.get_selection().selection_changed.connect(_on_selection_changed)
 	_poll_timer = Timer.new()
 	_poll_timer.wait_time = POLL_SECONDS
 	_poll_timer.timeout.connect(_on_poll)
@@ -61,6 +64,9 @@ func _exit_tree() -> void:
 		tree.node_removed.disconnect(_on_tree_node_event)
 	if tree.node_renamed.is_connected(_on_tree_node_event):
 		tree.node_renamed.disconnect(_on_tree_node_event)
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if selection.selection_changed.is_connected(_on_selection_changed):
+		selection.selection_changed.disconnect(_on_selection_changed)
 	var base: Control = EditorInterface.get_base_control()
 	if base.theme_changed.is_connected(_on_editor_theme_changed):
 		base.theme_changed.disconnect(_on_editor_theme_changed)
@@ -81,6 +87,17 @@ func _exit_tree() -> void:
 
 func _has_main_screen() -> bool:
 	return true
+
+
+## While the Mind Map tab is showing, claim nodes so that selecting one (in
+## the Scene dock or on the map) doesn't switch the editor to 2D/3D. On any
+## other tab the editor behaves as usual.
+func _handles(object: Object) -> bool:
+	return _visible and object is Node
+
+
+func _edit(_object: Object) -> void:
+	pass
 
 
 func _get_plugin_name() -> String:
@@ -117,6 +134,29 @@ func _on_editor_theme_changed() -> void:
 func _on_scene_changed(scene_root: Node) -> void:
 	_root = scene_root
 	_mark_dirty()
+
+
+func _on_selection_changed() -> void:
+	if _panel != null:
+		_panel.set_selection(EditorInterface.get_selection().get_selected_nodes())
+
+
+func _on_select_requested(node: Node, additive: bool) -> void:
+	var selection: EditorSelection = EditorInterface.get_selection()
+	if additive:
+		if selection.get_selected_nodes().has(node):
+			selection.remove_node(node)
+		else:
+			selection.add_node(node)
+		return
+	selection.clear()
+	selection.add_node(node)
+	# Show it in the Inspector, like a click in the Scene dock.
+	EditorInterface.edit_node(node)
+
+
+func _on_clear_selection_requested() -> void:
+	EditorInterface.get_selection().clear()
 
 
 func _on_tree_node_event(node: Node) -> void:
@@ -170,6 +210,7 @@ func _rebuild() -> void:
 	if key == "":
 		key = "unsaved:%d" % _root.get_instance_id()
 	_panel.show_model(_model, key)
+	_panel.set_selection(EditorInterface.get_selection().get_selected_nodes())
 
 
 ## Watch child order on every shown node (moves in the Scene dock don't add or

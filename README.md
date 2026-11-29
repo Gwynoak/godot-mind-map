@@ -2,7 +2,7 @@
 
 A Godot editor plugin that shows the edited scene as a **radial mind map** in its own main-screen tab (beside 2D, 3D and Script).
 
-> **Status: v0.3.** The map mirrors the current scene. Drag a child into one of its parent's numbered zones to reorder it; its subtree follows, and everything glides into place. Selection, Inspector access and signal connections arrive in later versions. See `TESTING.md` for the test checklists.
+> **Status: v0.4.** The map mirrors the current scene. Drag a child into one of its parent's numbered zones to reorder it; its subtree follows, and everything glides into place. Selection, Inspector access and signal connections arrive in later versions. See `TESTING.md` for the test checklists.
 
 ## Requirements
 - Latest stable Godot 4 (developed against **4.7.x**). Older versions are not supported.
@@ -21,6 +21,9 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 | Hover a node with children, click its **−** | Collapse it: its branch folds away and it shows a **+N** pill |
 | Click a **+N** pill | Expand the node again (children grow back out) |
 | *Expand All* / *Collapse All* | Open everything / fold every node with children except the root |
+| Click a node | Select it (Scene dock + Inspector follow). Ctrl/Shift+click adds or removes it |
+| Click empty space | Clear the selection |
+| Select in the Scene dock | The node turns **green** on the map (a collapsed node holding it gets a green halo) |
 | Esc while dragging | Cancel the drag |
 | Left-drag empty space / the root, or middle-drag | Pan |
 | Mouse wheel | Zoom (towards the cursor) |

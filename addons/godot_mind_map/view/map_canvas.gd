@@ -29,6 +29,11 @@ signal rotate_preview(index: int, fan_rotation: float)
 signal fan_rotated(index: int, fan_rotation: float)
 ## The collapse/expand button of a node was clicked.
 signal collapse_toggled(index: int)
+## A node was clicked (pressed and released without dragging).
+## [param additive]: Ctrl or Shift was held.
+signal node_clicked(index: int, additive: bool)
+## Empty space was clicked (not dragged).
+signal empty_clicked
 
 const SceneModel := preload("../core/scene_model.gd")
 const LayoutEngine := preload("../core/layout_engine.gd")
@@ -93,6 +98,13 @@ var _handle_owner: int = -1
 var _rotate_start_angle: float = 0.0
 var _rotate_start_value: float = 0.0
 var _rotate_value: float = 0.0
+# Click detection: what the left press landed on (-1 = empty) and modifiers.
+var _click_target: int = -1
+var _click_additive: bool = false
+var _click_moved: bool = false
+# Selection highlight: index -> 1 (selected) or 2 (selection hidden inside
+# this collapsed node).
+var _selected: Dictionary = {}
 
 
 func _init() -> void:
@@ -142,6 +154,13 @@ func _start_settle() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and _frame_pending:
 		frame_all()
+
+
+## Highlight [param selected]: index -> 1 (selected node) or 2 (a selected
+## node is hidden inside this collapsed node).
+func set_selection(selected: Dictionary) -> void:
+	_selected = selected
+	queue_redraw()
 
 
 ## [param overrides]: node index -> Vector2(relative angle, distance); only
@@ -333,6 +352,7 @@ func _gui_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				grab_focus()
+				_click_additive = mb.ctrl_pressed or mb.shift_pressed or mb.meta_pressed
 				_on_left_press(mb.position)
 			else:
 				_on_left_release()
@@ -350,6 +370,8 @@ func _gui_input(event: InputEvent) -> void:
 		match _gesture:
 			Gesture.PAN:
 				_offset += mm.relative
+				if mm.position.distance_to(_press_pos) >= DRAG_THRESHOLD_PX:
+					_click_moved = true
 				queue_redraw()
 			Gesture.NODE_PRESS:
 				if mm.position.distance_to(_press_pos) >= DRAG_THRESHOLD_PX:
@@ -390,12 +412,15 @@ func _on_left_press(pos: Vector2) -> void:
 		_rotate_value = _rotate_start_value
 		return
 	var hit: int = hit_test(pos)
+	_click_target = hit
+	_click_moved = false
+	_press_pos = pos
 	if hit > 0:
 		_gesture = Gesture.NODE_PRESS
 		_press_index = hit
-		_press_pos = pos
 		_grab_offset = to_world(pos) - _display[hit]
 	else:
+		# Empty space or the root: pan, but a still click still selects.
 		_gesture = Gesture.PAN
 
 
@@ -405,6 +430,19 @@ func _on_left_release() -> void:
 			_finish_drag()
 		Gesture.ROTATE:
 			_finish_rotate()
+		Gesture.NODE_PRESS:
+			var clicked: int = _press_index
+			_end_gesture()
+			node_clicked.emit(clicked, _click_additive)
+		Gesture.PAN:
+			var target: int = _click_target
+			var moved: bool = _click_moved
+			_end_gesture()
+			if not moved:
+				if target >= 0:
+					node_clicked.emit(target, _click_additive)
+				elif not _click_additive:
+					empty_clicked.emit()
 		_:
 			_end_gesture()
 
@@ -598,18 +636,28 @@ func _draw() -> void:
 		var emphasised: bool = i == _hovered or _is_dragged(i)
 		if emphasised:
 			outline = _style.hover_outline
-		if _model.is_collapsed[i] == 1 and r >= 3.0:
-			# Collapsed: a soft accent halo just outside the disc.
-			var halo: Color = _style.root_outline
-			halo.a = 0.35
+		var sel: int = int(_selected.get(i, 0))
+		if (_model.is_collapsed[i] == 1 or sel == 2) and r >= 3.0:
+			# Collapsed: a soft accent halo just outside the disc (green when a
+			# selected node is hidden inside).
+			var halo: Color = _style.selected_color if sel == 2 else _style.root_outline
+			halo.a = 0.6 if sel == 2 else 0.35
 			draw_arc(center, r + maxf(3.0, r * 0.14), 0.0, TAU, clampi(int(r * 0.8), 16, 64), halo,
 					maxf(3.0, r * 0.12), true)
-		draw_circle(center, maxf(r, 1.5), _style.node_fill, true, -1.0, true)
+		var fill: Color = _style.node_fill
+		if sel == 1:
+			fill = _style.node_fill.lerp(_style.selected_color, 0.35)
+			outline = _style.selected_color
+		draw_circle(center, maxf(r, 1.5), fill, true, -1.0, true)
+		if sel == 1 and r < 3.0:
+			draw_arc(center, 4.0, 0.0, TAU, 12, _style.selected_color, 2.0, true)
 		if r >= 3.0:
 			var segments: int = clampi(int(r * 0.8), 12, 64)
 			var ow: float = maxf(1.0, r * 0.08)
 			if i == 0 or emphasised:
 				ow *= 1.6
+			if sel == 1:
+				ow = maxf(2.5, r * 0.14)
 			draw_arc(center, r, 0.0, TAU, segments, outline, ow, true)
 		_draw_icon(node, center, r)
 		_draw_badges(i, node, center, r)

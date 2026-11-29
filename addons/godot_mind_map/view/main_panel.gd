@@ -5,6 +5,10 @@ extends VBoxContainer
 ## canvas drops into undoable EditCommands.
 
 signal refresh_requested
+## The user clicked a node on the map. [param additive]: Ctrl/Shift held.
+signal select_requested(node: Node, additive: bool)
+## The user clicked empty space on the map.
+signal clear_selection_requested
 
 const SceneModel := preload("../core/scene_model.gd")
 const LayoutEngine := preload("../core/layout_engine.gd")
@@ -22,6 +26,8 @@ var _full: SceneModel = null
 var _model: SceneModel = null
 var _scene_key: String = ""
 var _views: Dictionary = {}
+## Nodes currently selected in the editor (Scene dock / map).
+var _selected_nodes: Array[Node] = []
 var _store: LayoutStore = null
 var _commands: EditCommands = null
 
@@ -79,6 +85,8 @@ func _init() -> void:
 	_canvas.rotate_preview.connect(_on_rotate_preview)
 	_canvas.fan_rotated.connect(_on_fan_rotated)
 	_canvas.collapse_toggled.connect(_on_collapse_toggled)
+	_canvas.node_clicked.connect(_on_node_clicked)
+	_canvas.empty_clicked.connect(_on_empty_clicked)
 	add_child(_canvas)
 
 
@@ -106,6 +114,7 @@ func show_model(full: SceneModel, scene_key: String) -> void:
 	var layout: Dictionary = LayoutEngine.compute(model.children)
 	_canvas.set_data(model, layout, _overrides_for(model, scene_key), _rotations_for(model, scene_key),
 			_style, not is_new_scene)
+	_apply_selection()
 	if is_new_scene:
 		if _views.has(scene_key):
 			_canvas.set_view(_views[scene_key])
@@ -165,6 +174,32 @@ func _overrides_for(model: SceneModel, scene_key: String) -> Dictionary:
 		if by_path.has(key):
 			out[i] = by_path[key]
 	return out
+
+
+## The editor's selection changed: highlight it on the map.
+func set_selection(nodes: Array[Node]) -> void:
+	_selected_nodes = nodes
+	_apply_selection()
+
+
+## Map the selected nodes to map indices (see SceneModel.selection_marks).
+func _apply_selection() -> void:
+	var out: Dictionary = {}
+	if _model != null:
+		out = _model.selection_marks(_selected_nodes)
+	_canvas.set_selection(out)
+
+
+func _on_node_clicked(index: int, additive: bool) -> void:
+	if _model == null or index < 0 or index >= _model.size():
+		return
+	var item: Variant = _model.nodes[index]
+	if is_instance_valid(item):
+		select_requested.emit(item as Node, additive)
+
+
+func _on_empty_clicked() -> void:
+	clear_selection_requested.emit()
 
 
 ## Default collapse: an instance whose Editable Children are on starts folded.

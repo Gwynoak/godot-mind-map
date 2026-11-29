@@ -11,6 +11,7 @@ var instance_outline := Color(0.95, 0.75, 0.35)
 var hover_outline := Color(1.0, 1.0, 1.0)
 var link_color := Color(0.55, 0.58, 0.65, 0.8)
 var label_color := Color(0.88, 0.89, 0.92)
+var selected_color := Color(0.42, 0.85, 0.45)
 var font: Font = null
 
 var _theme: Theme = null
@@ -35,6 +36,7 @@ func load_from_theme(theme: Theme) -> void:
 	link_color = Color(text.lerp(base, 0.4), 0.8)
 	label_color = text
 	instance_outline = _color("warning_color", instance_outline)
+	selected_color = _color("success_color", selected_color)
 	if theme.has_font("main", "EditorFonts"):
 		font = theme.get_font("main", "EditorFonts")
 

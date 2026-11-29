@@ -10,11 +10,30 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40 tests).
 
 ---
 
-## v0.3.1: collapse look polish (current)
+## v0.4: selection sync (current)
+
+Setup: `samples/small.tscn`, Mind Map tab open.
+
+1. **Tests:** 40 tests, 40 passed.
+2. **Scene dock → map:** click `Enemy1` in the Scene dock. On the map it turns green (tinted fill + thick green outline), and **the editor stays on the Mind Map tab** (it doesn't jump to 2D).
+3. **Multi-select:** Ctrl+click `Camera` in the Scene dock as well. Both are green.
+4. **Hidden selection:** collapse `Enemies`, then select `Enemy1` in the Scene dock. `Enemies` gets a green halo (the selection is inside it). Expand it: `Enemy1` itself is green.
+5. **Map → editor:** click `UI` on the map (no drag). It's selected in the Scene dock and shown in the Inspector, and it's green on the map.
+6. **Click the root:** click `Level` on the map: it's selected.
+7. **Ctrl+click on the map:** Ctrl+click `Player`: it's added to the selection. Ctrl+click it again: removed.
+8. **Click empty space:** a still click on empty space clears the selection. A drag on empty space only pans (selection kept).
+9. **Drag doesn't select:** dragging a node into another zone doesn't change the selection.
+10. **Other tabs unchanged:** switch to the 2D tab and click a node in the Scene dock. 2D works as normal (gizmos, selection box). Back on the Mind Map tab, that node is green.
+11. **Instance insides:** in `mixed.tscn` (Editable Children off), select an inner node of `LevelA` some other way (e.g. via the remote tree is not needed: turn Editable Children on, select an inner node, then collapse `LevelA`). `LevelA` shows a green halo.
+12. **Feel:** is green readable on your theme? Should the map pan to a node selected in the Scene dock when it's off-screen?
+
+---
+
+## v0.3.1: collapse look polish
 
 Setup: `samples/small.tscn`, Mind Map tab.
 

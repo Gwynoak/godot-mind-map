@@ -129,6 +129,34 @@ func current_state() -> PackedByteArray:
 	return out
 
 
+## Map selected nodes to indices: 1 = the node is on the map and selected;
+## 2 = a selected node is hidden below this node (collapsed branch or
+## instance insides), so this is the nearest shown ancestor.
+func selection_marks(selected: Array[Node]) -> Dictionary:
+	var out: Dictionary = {}
+	if root == null or not is_instance_valid(root):
+		return out
+	for item: Variant in selected:
+		if not is_instance_valid(item):
+			continue
+		var node: Node = item
+		if node != root and not root.is_ancestor_of(node):
+			continue
+		var idx: int = index_of(node)
+		if idx >= 0:
+			out[idx] = 1
+			continue
+		var up: Node = node.get_parent()
+		while up != null:
+			var up_idx: int = index_of(up)
+			if up_idx >= 0:
+				if int(out.get(up_idx, 0)) != 1:
+					out[up_idx] = 2
+				break
+			up = up.get_parent()
+	return out
+
+
 ## Path of [param node] relative to the root, used as a stable key ("." = root).
 func path_key(index: int) -> String:
 	if index == 0:
