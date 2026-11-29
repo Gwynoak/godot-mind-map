@@ -28,7 +28,7 @@ Setup: `samples/small.tscn`, Mind Map tab open.
 8. **Click empty space:** a still click on empty space clears the selection. A drag on empty space only pans (selection kept).
 9. **Drag doesn't select:** dragging a node into another zone doesn't change the selection.
 10. **Other tabs unchanged:** switch to the 2D tab and click a node in the Scene dock. 2D works as normal (gizmos, selection box). Back on the Mind Map tab, that node is green.
-11. **Instance insides:** in `mixed.tscn` (Editable Children off), select an inner node of `LevelA` some other way (e.g. via the remote tree is not needed: turn Editable Children on, select an inner node, then collapse `LevelA`). `LevelA` shows a green halo.
+11. **Instance insides:** in `mixed.tscn`, turn on Editable Children for `LevelA`, expand it, select one of its inner nodes, then collapse `LevelA` again. `LevelA` shows a green halo.
 12. **Feel:** is green readable on your theme? Should the map pan to a node selected in the Scene dock when it's off-screen?
 
 ---
