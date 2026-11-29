@@ -10,11 +10,31 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31 tests).
 
 ---
 
-## v0.2.2: ordering experiment, numbered links + order zones (current)
+## v0.2.3: zones only, always-on numbers, graceful float (current)
+
+The toolbar no longer has *Zones/Free* or *Numbers*: zones and numbers are simply how the map works now.
+Setup: `samples/small.tscn`, Mind Map tab.
+
+1. **Tests:** 31 tests, 31 passed.
+2. **Toolbar:** shows *Frame All · Refresh · Reset Layout* and the status line only. Numbers are on every link.
+3. **Float on drop:** drag `Player` into zone 3 and release. It glides quickly (about a quarter second) into the centre of its zone instead of snapping, and its subtree glides with it.
+4. **Float while re-flowing:** while dragging, `Enemies` and `UI` glide to their new places rather than jumping. The dragged node itself stays glued to the mouse.
+5. **Float on cancel:** drag, then press Esc. Everything glides back.
+6. **Float on undo/redo:** Ctrl+Z / Ctrl+Shift+Z after a reorder: the nodes glide between orders.
+7. **Float on Scene dock reorder:** move a node up or down in the Scene dock. The map glides to the new order.
+8. **Float on Reset Layout:** turn a fan and move a few nodes, then *Reset Layout*. Everything glides home.
+9. **Fan turning stays direct:** dragging a "1" handle turns the fan exactly with the mouse (no lag).
+10. **No float on scene switch:** switching scene tabs shows the other map straight away (no flying nodes).
+11. **Large scene:** in `large.tscn`, reorder a root child. The re-flow glides smoothly and the editor stays responsive.
+12. **Feel:** is the float speed right (faster/slower)?
+
+---
+
+## v0.2.2: ordering experiment, numbered links + order zones
 
 New toolbar controls: **Zones / Free** (ordering mode, starts on Zones) and **Numbers** (on).
 Setup: `samples/small.tscn`, Mind Map tab.

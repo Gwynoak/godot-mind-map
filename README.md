@@ -2,7 +2,7 @@
 
 A Godot editor plugin that shows the edited scene as a **radial mind map** in its own main-screen tab (beside 2D, 3D and Script).
 
-> **Status: v0.2.2 (ordering experiment).** The map mirrors the current scene. Drag nodes to move them (their subtree follows) and to reorder siblings, in **Zones** or **Free** mode. Selection, Inspector access and signal connections arrive in later versions. See `TESTING.md` for the test checklists.
+> **Status: v0.2.3.** The map mirrors the current scene. Drag a child into one of its parent's numbered zones to reorder it; its subtree follows, and everything glides into place. Selection, Inspector access and signal connections arrive in later versions. See `TESTING.md` for the test checklists.
 
 ## Requirements
 - Latest stable Godot 4 (developed against **4.7.x**). Older versions are not supported.
@@ -15,10 +15,9 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 
 | Control | Action |
 |---|---|
-| Left-drag a node (Zones mode) | A ring of numbered zones appears round its parent; siblings re-flow live; on release it snaps into its zone (undoable) |
-| Hover a parent, drag its **1** handle (Zones mode) | Turn the parent's fan, so zone 1 starts elsewhere (undoable) |
-| Left-drag a node (Free mode) | Move it; it stays where dropped. Dropping past a sibling reorders it (undoable) |
-| *Numbers* | Show each child's order number on its link |
+| Left-drag a node | A ring of numbered zones appears round its parent; siblings re-flow live; on release it glides into its zone (undoable). Its distance from the parent is kept |
+| Hover a parent, drag its **1** handle | Turn the parent's fan, so zone 1 starts elsewhere (undoable) |
+| Link numbers | Every link shows the child's order (1, 2, 3…) |
 | Esc while dragging | Cancel the drag |
 | Left-drag empty space / the root, or middle-drag | Pan |
 | Mouse wheel | Zoom (towards the cursor) |
@@ -28,7 +27,8 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 
 ## How the map reads
 - The root sits in the middle. Its children fan clockwise starting at 12 o'clock.
-- Every other node fans its children forward from the link it hangs on. Child order = clockwise order, starting from that incoming link.
+- Every other node fans its children forward from the link it hangs on.
+- Child order is shown by the numbers on the links and by the zones (zone 1, 2, 3… clockwise from the "1" handle).
 - Children are at most 75% of their parent's size and shrink further in crowded fans.
 - Outline colours: accent = scene root, warning colour = instanced scene. Badges show scripts and instances.
 

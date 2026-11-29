@@ -20,8 +20,6 @@ var _model: SceneModel = null
 var _scene_key: String = ""
 var _views: Dictionary = {}
 var _store: LayoutStore = null
-var _mode_btn: OptionButton
-var _numbers_btn: CheckBox
 var _commands: EditCommands = null
 
 
@@ -51,19 +49,6 @@ func _init() -> void:
 	reset_btn.flat = true
 	reset_btn.pressed.connect(_on_reset_pressed)
 	bar.add_child(reset_btn)
-	bar.add_child(VSeparator.new())
-	_mode_btn = OptionButton.new()
-	_mode_btn.add_item("Zones", 0)
-	_mode_btn.add_item("Free", 1)
-	_mode_btn.tooltip_text = "Ordering mode (experiment):\nZones: drag a child into a numbered zone; siblings re-flow; hover a parent and drag its \"1\" to turn the fan.\nFree: nodes stay where dropped; dropping past a sibling reorders it."
-	_mode_btn.item_selected.connect(_on_mode_selected)
-	bar.add_child(_mode_btn)
-	_numbers_btn = CheckBox.new()
-	_numbers_btn.text = "Numbers"
-	_numbers_btn.tooltip_text = "Show each child's order number on its link"
-	_numbers_btn.button_pressed = true
-	_numbers_btn.toggled.connect(_on_numbers_toggled)
-	bar.add_child(_numbers_btn)
 	bar.add_child(VSeparator.new())
 	_status = Label.new()
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -98,7 +83,8 @@ func show_model(model: SceneModel, scene_key: String) -> void:
 	_scene_key = scene_key
 	_model = model
 	var layout: Dictionary = LayoutEngine.compute(model.children)
-	_canvas.set_data(model, layout, _overrides_for(model, scene_key), _rotations_for(model, scene_key), _style)
+	_canvas.set_data(model, layout, _overrides_for(model, scene_key), _rotations_for(model, scene_key),
+			_style, not is_new_scene)
 	if is_new_scene:
 		if _views.has(scene_key):
 			_canvas.set_view(_views[scene_key])
@@ -135,9 +121,7 @@ func _update_status(hovered: int) -> void:
 
 
 func _mode_hint() -> String:
-	if _canvas.zones_mode:
-		return "Zones: drag a child into a numbered zone, hover a parent and drag its 1 to turn the fan"
-	return "Free: drag a node anywhere, past a sibling to reorder"
+	return "drag a child into a numbered zone to reorder, hover a parent and drag its 1 to turn the fan"
 
 
 func _on_hovered_changed(index: int) -> void:
@@ -174,15 +158,6 @@ func _rotations_for(model: SceneModel, scene_key: String) -> Dictionary:
 	return out
 
 
-func _on_mode_selected(item: int) -> void:
-	_canvas.set_modes(item == 0, _numbers_btn.button_pressed)
-	_update_status(-1)
-
-
-func _on_numbers_toggled(on: bool) -> void:
-	_canvas.set_modes(_mode_btn.selected == 0, on)
-
-
 func _on_rotate_preview(index: int, fan_rotation: float) -> void:
 	if _model == null or not is_instance_valid(_model.nodes[index]):
 		return
@@ -216,7 +191,7 @@ func _on_drag_preview(index: int, order_index: int) -> void:
 
 
 func _slot_word() -> String:
-	return "zone" if _canvas.zones_mode else "position"
+	return "zone"
 
 
 func _on_node_dropped(index: int, value: Vector2, order_index: int) -> void:
