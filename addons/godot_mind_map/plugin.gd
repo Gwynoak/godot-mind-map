@@ -1,0 +1,156 @@
+@tool
+extends EditorPlugin
+## Godot Mind Map: adds a "Mind Map" main-screen tab showing the edited scene
+## as a radial mind map. v0.1 is read-only.
+##
+## Wiring: editor signals mark the map dirty; it is rebuilt at most once per
+## frame, and only while the tab is visible.
+
+const MainPanel := preload("view/main_panel.gd")
+const SceneModel := preload("core/scene_model.gd")
+
+var _panel: MainPanel = null
+var _model: SceneModel = null
+var _root: Node = null
+var _visible: bool = false
+var _dirty: bool = false
+var _watched: Array[Node] = []
+
+
+func _enter_tree() -> void:
+	_model = SceneModel.new()
+	_panel = MainPanel.new()
+	_panel.apply_theme(EditorInterface.get_editor_theme())
+	_panel.refresh_requested.connect(_rebuild)
+	EditorInterface.get_editor_main_screen().add_child(_panel)
+	_panel.hide()
+
+	scene_changed.connect(_on_scene_changed)
+	var tree: SceneTree = get_tree()
+	tree.node_added.connect(_on_tree_node_event)
+	tree.node_removed.connect(_on_tree_node_event)
+	tree.node_renamed.connect(_on_tree_node_event)
+	EditorInterface.get_base_control().theme_changed.connect(_on_editor_theme_changed)
+	_root = EditorInterface.get_edited_scene_root()
+
+
+func _exit_tree() -> void:
+	if scene_changed.is_connected(_on_scene_changed):
+		scene_changed.disconnect(_on_scene_changed)
+	var tree: SceneTree = get_tree()
+	if tree.node_added.is_connected(_on_tree_node_event):
+		tree.node_added.disconnect(_on_tree_node_event)
+	if tree.node_removed.is_connected(_on_tree_node_event):
+		tree.node_removed.disconnect(_on_tree_node_event)
+	if tree.node_renamed.is_connected(_on_tree_node_event):
+		tree.node_renamed.disconnect(_on_tree_node_event)
+	var base: Control = EditorInterface.get_base_control()
+	if base.theme_changed.is_connected(_on_editor_theme_changed):
+		base.theme_changed.disconnect(_on_editor_theme_changed)
+	_unwatch_all()
+	if _panel != null:
+		_panel.queue_free()
+		_panel = null
+	_model = null
+	_root = null
+
+
+func _has_main_screen() -> bool:
+	return true
+
+
+func _get_plugin_name() -> String:
+	return "Mind Map"
+
+
+func _get_plugin_icon() -> Texture2D:
+	var theme: Theme = EditorInterface.get_editor_theme()
+	for icon_name: String in ["GraphEdit", "Tree", "Node"]:
+		if theme.has_icon(icon_name, "EditorIcons"):
+			return theme.get_icon(icon_name, "EditorIcons")
+	return null
+
+
+func _make_visible(visible: bool) -> void:
+	_visible = visible
+	if _panel == null:
+		return
+	_panel.visible = visible
+	if visible:
+		_mark_dirty()
+
+
+## Editor theme changed (e.g. dark/light switch): restyle the map.
+func _on_editor_theme_changed() -> void:
+	if _panel != null:
+		_panel.apply_theme(EditorInterface.get_editor_theme())
+
+
+func _on_scene_changed(scene_root: Node) -> void:
+	_root = scene_root
+	_mark_dirty()
+
+
+func _on_tree_node_event(node: Node) -> void:
+	if _is_in_edited_scene(node):
+		_mark_dirty()
+
+
+func _on_child_order_changed() -> void:
+	_mark_dirty()
+
+
+func _is_in_edited_scene(node: Node) -> bool:
+	if _root == null or not is_instance_valid(_root):
+		return false
+	return node == _root or _root.is_ancestor_of(node)
+
+
+func _mark_dirty() -> void:
+	if _dirty:
+		return
+	_dirty = true
+	_flush.call_deferred()
+
+
+func _flush() -> void:
+	_dirty = false
+	if _visible:
+		_rebuild()
+
+
+func _rebuild() -> void:
+	if _panel == null:
+		return
+	_root = EditorInterface.get_edited_scene_root()
+	if _root == null:
+		_unwatch_all()
+		_panel.show_empty("Open a scene to see its mind map.")
+		return
+	_model.build(_root)
+	_rewatch()
+	var key: String = _root.scene_file_path
+	if key == "":
+		key = "unsaved:%d" % _root.get_instance_id()
+	_panel.show_model(_model, key)
+
+
+## Watch child order on every shown node (moves in the Scene dock don't add or
+## remove nodes, so the tree-wide signals miss them).
+func _rewatch() -> void:
+	_unwatch_all()
+	for node: Node in _model.nodes:
+		if not node.child_order_changed.is_connected(_on_child_order_changed):
+			node.child_order_changed.connect(_on_child_order_changed)
+		_watched.append(node)
+
+
+func _unwatch_all() -> void:
+	# Untyped loop: a watched node may already be freed.
+	for item: Variant in _watched:
+		if not is_instance_valid(item):
+			continue
+		var node: Node = item
+		if node.child_order_changed.is_connected(_on_child_order_changed):
+			node.child_order_changed.disconnect(_on_child_order_changed)
+	_watched.clear()

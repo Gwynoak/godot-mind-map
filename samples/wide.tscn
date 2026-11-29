@@ -1,0 +1,93 @@
+[gd_scene format=3]
+
+[node name="Wide" type="Node"]
+
+[node name="Child01" type="Node2D" parent="."]
+
+[node name="Child02" type="Node2D" parent="."]
+
+[node name="Child03" type="Node2D" parent="."]
+
+[node name="Child04" type="Node2D" parent="."]
+
+[node name="Child05" type="Node2D" parent="."]
+
+[node name="Child06" type="Node2D" parent="."]
+
+[node name="Child07" type="Node2D" parent="."]
+
+[node name="Child08" type="Node2D" parent="."]
+
+[node name="Child09" type="Node2D" parent="."]
+
+[node name="Child10" type="Node2D" parent="."]
+
+[node name="Child11" type="Node2D" parent="."]
+
+[node name="Child12" type="Node2D" parent="."]
+
+[node name="Child13" type="Node2D" parent="."]
+
+[node name="Child14" type="Node2D" parent="."]
+
+[node name="Child15" type="Node2D" parent="."]
+
+[node name="Child16" type="Node2D" parent="."]
+
+[node name="Child17" type="Node2D" parent="."]
+
+[node name="Child18" type="Node2D" parent="."]
+
+[node name="Child19" type="Node2D" parent="."]
+
+[node name="Child20" type="Node2D" parent="."]
+
+[node name="Child21" type="Node2D" parent="."]
+
+[node name="Child22" type="Node2D" parent="."]
+
+[node name="Child23" type="Node2D" parent="."]
+
+[node name="Child24" type="Node2D" parent="."]
+
+[node name="Child25" type="Node2D" parent="."]
+
+[node name="Child26" type="Node2D" parent="."]
+
+[node name="Child27" type="Node2D" parent="."]
+
+[node name="Child28" type="Node2D" parent="."]
+
+[node name="Child29" type="Node2D" parent="."]
+
+[node name="Child30" type="Node2D" parent="."]
+
+[node name="Child31" type="Node2D" parent="."]
+
+[node name="Child32" type="Node2D" parent="."]
+
+[node name="Child33" type="Node2D" parent="."]
+
+[node name="Child34" type="Node2D" parent="."]
+
+[node name="Child35" type="Node2D" parent="."]
+
+[node name="Child36" type="Node2D" parent="."]
+
+[node name="Child37" type="Node2D" parent="."]
+
+[node name="Child38" type="Node2D" parent="."]
+
+[node name="Child39" type="Node2D" parent="."]
+
+[node name="Child40" type="Node2D" parent="."]
+
+[node name="Child41" type="Node2D" parent="."]
+
+[node name="Child42" type="Node2D" parent="."]
+
+[node name="Child43" type="Node2D" parent="."]
+
+[node name="Child44" type="Node2D" parent="."]
+
+[node name="Child45" type="Node2D" parent="."]

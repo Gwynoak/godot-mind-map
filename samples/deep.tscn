@@ -1,0 +1,39 @@
+[gd_scene format=3]
+
+[node name="Deep" type="Node"]
+
+[node name="Level1" type="Node" parent="."]
+
+[node name="Side1" type="Node" parent="."]
+
+[node name="Level2" type="Node" parent="Level1"]
+
+[node name="Side2" type="Node" parent="Level1"]
+
+[node name="Level3" type="Node" parent="Level1/Level2"]
+
+[node name="Side3" type="Node" parent="Level1/Level2"]
+
+[node name="Level4" type="Node" parent="Level1/Level2/Level3"]
+
+[node name="Side4" type="Node" parent="Level1/Level2/Level3"]
+
+[node name="Level5" type="Node" parent="Level1/Level2/Level3/Level4"]
+
+[node name="Side5" type="Node" parent="Level1/Level2/Level3/Level4"]
+
+[node name="Level6" type="Node" parent="Level1/Level2/Level3/Level4/Level5"]
+
+[node name="Side6" type="Node" parent="Level1/Level2/Level3/Level4/Level5"]
+
+[node name="Level7" type="Node" parent="Level1/Level2/Level3/Level4/Level5/Level6"]
+
+[node name="Side7" type="Node" parent="Level1/Level2/Level3/Level4/Level5/Level6"]
+
+[node name="Level8" type="Node" parent="Level1/Level2/Level3/Level4/Level5/Level6/Level7"]
+
+[node name="Side8" type="Node" parent="Level1/Level2/Level3/Level4/Level5/Level6/Level7"]
+
+[node name="Level9" type="Node" parent="Level1/Level2/Level3/Level4/Level5/Level6/Level7/Level8"]
+
+[node name="Side9" type="Node" parent="Level1/Level2/Level3/Level4/Level5/Level6/Level7/Level8"]

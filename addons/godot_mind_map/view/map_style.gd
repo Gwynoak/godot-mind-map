@@ -1,0 +1,59 @@
+@tool
+extends RefCounted
+## Colours, fonts and icons for the map, taken from the editor theme so the
+## map follows dark and light editor themes. Every lookup has a fallback.
+
+var background := Color(0.13, 0.14, 0.17)
+var node_fill := Color(0.21, 0.23, 0.28)
+var node_outline := Color(0.45, 0.48, 0.55)
+var root_outline := Color(0.44, 0.73, 0.98)
+var instance_outline := Color(0.95, 0.75, 0.35)
+var hover_outline := Color(1.0, 1.0, 1.0)
+var link_color := Color(0.55, 0.58, 0.65, 0.8)
+var label_color := Color(0.88, 0.89, 0.92)
+var font: Font = null
+
+var _theme: Theme = null
+var _icon_cache: Dictionary = {}
+
+
+func load_from_theme(theme: Theme) -> void:
+	_theme = theme
+	_icon_cache.clear()
+	font = ThemeDB.fallback_font
+	if theme == null:
+		return
+	var base: Color = _color("base_color", background)
+	var accent: Color = _color("accent_color", root_outline)
+	var text: Color = _color("font_color", label_color)
+	var dark: bool = base.get_luminance() < 0.5
+	background = base.darkened(0.25) if dark else base.darkened(0.05)
+	node_fill = base.lightened(0.08) if dark else base.lightened(0.6)
+	node_outline = text.lerp(base, 0.55)
+	root_outline = accent
+	hover_outline = text
+	link_color = Color(text.lerp(base, 0.4), 0.8)
+	label_color = text
+	instance_outline = _color("warning_color", instance_outline)
+	if theme.has_font("main", "EditorFonts"):
+		font = theme.get_font("main", "EditorFonts")
+
+
+## Editor icon for a class name (falls back to the "Node" icon, then null).
+func icon_for(class_name_str: String) -> Texture2D:
+	if _icon_cache.has(class_name_str):
+		return _icon_cache[class_name_str]
+	var tex: Texture2D = null
+	if _theme != null:
+		if _theme.has_icon(class_name_str, "EditorIcons"):
+			tex = _theme.get_icon(class_name_str, "EditorIcons")
+		elif _theme.has_icon("Node", "EditorIcons"):
+			tex = _theme.get_icon("Node", "EditorIcons")
+	_icon_cache[class_name_str] = tex
+	return tex
+
+
+func _color(color_name: String, fallback: Color) -> Color:
+	if _theme != null and _theme.has_color(color_name, "Editor"):
+		return _theme.get_color(color_name, "Editor")
+	return fallback

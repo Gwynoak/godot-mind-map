@@ -1,0 +1,601 @@
+[gd_scene format=3]
+
+[node name="Large" type="Node2D"]
+
+[node name="N001" type="Node2D" parent="."]
+
+[node name="N002" type="Sprite2D" parent="N001"]
+
+[node name="N003" type="Sprite2D" parent="."]
+
+[node name="N004" type="Label" parent="."]
+
+[node name="N005" type="Node2D" parent="N004"]
+
+[node name="N006" type="CollisionShape2D" parent="N004"]
+
+[node name="N007" type="Node2D" parent="."]
+
+[node name="N008" type="Sprite2D" parent="N001"]
+
+[node name="N009" type="Timer" parent="N003"]
+
+[node name="N010" type="Node2D" parent="N003/N009"]
+
+[node name="N011" type="Sprite2D" parent="N001/N008"]
+
+[node name="N012" type="Label" parent="N001/N008/N011"]
+
+[node name="N013" type="Timer" parent="N001/N008/N011"]
+
+[node name="N014" type="Sprite2D" parent="N004/N006"]
+
+[node name="N015" type="Timer" parent="N007"]
+
+[node name="N016" type="Marker2D" parent="N001/N008"]
+
+[node name="N017" type="Marker2D" parent="."]
+
+[node name="N018" type="Label" parent="N004/N005"]
+
+[node name="N019" type="Area2D" parent="N001/N008/N011/N013"]
+
+[node name="N020" type="Sprite2D" parent="N001/N008"]
+
+[node name="N021" type="Marker2D" parent="N004/N006"]
+
+[node name="N022" type="Node2D" parent="N003/N009/N010"]
+
+[node name="N023" type="CollisionShape2D" parent="N001/N002"]
+
+[node name="N024" type="Area2D" parent="N003"]
+
+[node name="N025" type="Timer" parent="N001/N008/N011"]
+
+[node name="N026" type="Marker2D" parent="N001/N008"]
+
+[node name="N027" type="Label" parent="N001"]
+
+[node name="N028" type="Timer" parent="N004/N006/N014"]
+
+[node name="N029" type="CollisionShape2D" parent="N003"]
+
+[node name="N030" type="Timer" parent="N001/N002"]
+
+[node name="N031" type="Marker2D" parent="N003/N009"]
+
+[node name="N032" type="Timer" parent="N001/N002/N023"]
+
+[node name="N033" type="Label" parent="N001/N008/N011/N012"]
+
+[node name="N034" type="Node2D" parent="N004"]
+
+[node name="N035" type="Marker2D" parent="N004/N006/N014"]
+
+[node name="N036" type="Node2D" parent="N004/N005/N018"]
+
+[node name="N037" type="Marker2D" parent="N004/N006/N014"]
+
+[node name="N038" type="CollisionShape2D" parent="N004/N006"]
+
+[node name="N039" type="CollisionShape2D" parent="N017"]
+
+[node name="N040" type="Sprite2D" parent="N001/N002/N023"]
+
+[node name="N041" type="Area2D" parent="N001/N002/N023"]
+
+[node name="N042" type="Label" parent="N001/N008/N011/N013"]
+
+[node name="N043" type="Label" parent="N017"]
+
+[node name="N044" type="Label" parent="N017/N043"]
+
+[node name="N045" type="Timer" parent="N004"]
+
+[node name="N046" type="Sprite2D" parent="N001/N002/N023/N040"]
+
+[node name="N047" type="Label" parent="N004/N034"]
+
+[node name="N048" type="Sprite2D" parent="N007/N015"]
+
+[node name="N049" type="CollisionShape2D" parent="N003/N029"]
+
+[node name="N050" type="Label" parent="N017"]
+
+[node name="N051" type="Timer" parent="N017/N043/N044"]
+
+[node name="N052" type="Label" parent="N004/N006/N014"]
+
+[node name="N053" type="Marker2D" parent="N001/N008/N020"]
+
+[node name="N054" type="Marker2D" parent="N003/N029/N049"]
+
+[node name="N055" type="Sprite2D" parent="N003"]
+
+[node name="N056" type="Node2D" parent="N004/N006/N014/N052"]
+
+[node name="N057" type="Area2D" parent="N017/N043/N044/N051"]
+
+[node name="N058" type="Area2D" parent="N001/N008/N011/N025"]
+
+[node name="N059" type="Sprite2D" parent="N004"]
+
+[node name="N060" type="Timer" parent="N001/N008/N011/N025/N058"]
+
+[node name="N061" type="Label" parent="N004/N006/N014/N052/N056"]
+
+[node name="N062" type="Sprite2D" parent="N001/N008/N020"]
+
+[node name="N063" type="CollisionShape2D" parent="N001/N002/N023/N041"]
+
+[node name="N064" type="Label" parent="N017/N050"]
+
+[node name="N065" type="Sprite2D" parent="N001/N008/N011/N025/N058"]
+
+[node name="N066" type="Sprite2D" parent="N001/N008/N011/N012/N033"]
+
+[node name="N067" type="Label" parent="N003/N009/N031"]
+
+[node name="N068" type="Label" parent="N001/N008/N011/N012/N033"]
+
+[node name="N069" type="Timer" parent="N003/N029/N049/N054"]
+
+[node name="N070" type="Area2D" parent="N017/N043/N044/N051"]
+
+[node name="N071" type="Sprite2D" parent="N004/N006/N014/N028"]
+
+[node name="N072" type="CollisionShape2D" parent="N001/N008/N011/N025/N058/N065"]
+
+[node name="N073" type="Marker2D" parent="N001/N008/N011"]
+
+[node name="N074" type="Marker2D" parent="N004/N006"]
+
+[node name="N075" type="Sprite2D" parent="N004/N006/N014"]
+
+[node name="N076" type="Marker2D" parent="N001/N008/N020"]
+
+[node name="N077" type="Timer" parent="N003/N029/N049/N054"]
+
+[node name="N078" type="CollisionShape2D" parent="N001/N008"]
+
+[node name="N079" type="Timer" parent="N007/N015/N048"]
+
+[node name="N080" type="Timer" parent="N004/N059"]
+
+[node name="N081" type="Timer" parent="N001/N002/N023/N032"]
+
+[node name="N082" type="Label" parent="N001"]
+
+[node name="N083" type="Label" parent="N004/N006/N014"]
+
+[node name="N084" type="Marker2D" parent="N001/N008/N011/N012/N033/N068"]
+
+[node name="N085" type="Marker2D" parent="N004/N034"]
+
+[node name="N086" type="Area2D" parent="N001/N082"]
+
+[node name="N087" type="Area2D" parent="N004/N006/N014"]
+
+[node name="N088" type="Sprite2D" parent="N003/N055"]
+
+[node name="N089" type="Node2D" parent="N001/N008/N011/N025/N058"]
+
+[node name="N090" type="Timer" parent="N001/N008/N011/N012/N033"]
+
+[node name="N091" type="Timer" parent="N003/N009/N010/N022"]
+
+[node name="N092" type="Marker2D" parent="N001/N008/N011/N013"]
+
+[node name="N093" type="Area2D" parent="N004/N059/N080"]
+
+[node name="N094" type="Timer" parent="N001/N002/N023/N032/N081"]
+
+[node name="N095" type="Sprite2D" parent="N003/N029/N049/N054/N077"]
+
+[node name="N096" type="Area2D" parent="N001/N008/N011/N013/N019"]
+
+[node name="N097" type="Timer" parent="N001/N008/N020"]
+
+[node name="N098" type="Node2D" parent="N003/N009/N031/N067"]
+
+[node name="N099" type="Area2D" parent="N001/N008/N020/N076"]
+
+[node name="N100" type="Node2D" parent="N001/N008/N020/N062"]
+
+[node name="N101" type="Area2D" parent="N004/N006/N014"]
+
+[node name="N102" type="Sprite2D" parent="N017/N039"]
+
+[node name="N103" type="Sprite2D" parent="N007"]
+
+[node name="N104" type="Node2D" parent="N001/N008/N011/N025/N058/N065/N072"]
+
+[node name="N105" type="Label" parent="N003/N009/N010"]
+
+[node name="N106" type="Marker2D" parent="N001/N008/N020/N062"]
+
+[node name="N107" type="Marker2D" parent="N001/N008"]
+
+[node name="N108" type="Marker2D" parent="N001/N008/N011/N012/N033/N068"]
+
+[node name="N109" type="Sprite2D" parent="N001/N008/N016"]
+
+[node name="N110" type="CollisionShape2D" parent="N001/N008/N011/N012/N033/N068/N084"]
+
+[node name="N111" type="Sprite2D" parent="N017/N043/N044/N051/N070"]
+
+[node name="N112" type="Timer" parent="N001/N008/N011/N012/N033"]
+
+[node name="N113" type="Timer" parent="N017/N043/N044/N051/N070/N111"]
+
+[node name="N114" type="Sprite2D" parent="N003/N029/N049/N054"]
+
+[node name="N115" type="Marker2D" parent="N003/N029/N049/N054/N069"]
+
+[node name="N116" type="Label" parent="N004/N059/N080/N093"]
+
+[node name="N117" type="Label" parent="N001/N008/N011/N025"]
+
+[node name="N118" type="CollisionShape2D" parent="N017/N039"]
+
+[node name="N119" type="Label" parent="N004/N034/N085"]
+
+[node name="N120" type="CollisionShape2D" parent="N004/N034/N047"]
+
+[node name="N121" type="Timer" parent="N003/N029/N049/N054/N069/N115"]
+
+[node name="N122" type="Node2D" parent="N017/N043/N044/N051/N057"]
+
+[node name="N123" type="Sprite2D" parent="N003/N009/N031"]
+
+[node name="N124" type="Area2D" parent="N001/N008"]
+
+[node name="N125" type="Timer" parent="N001/N002"]
+
+[node name="N126" type="Sprite2D" parent="N017/N043/N044/N051/N070"]
+
+[node name="N127" type="Sprite2D" parent="N004/N006/N014/N075"]
+
+[node name="N128" type="Node2D" parent="N001"]
+
+[node name="N129" type="Sprite2D" parent="N007/N015"]
+
+[node name="N130" type="Node2D" parent="N017"]
+
+[node name="N131" type="Node2D" parent="N001/N008/N011/N012/N033/N068/N084"]
+
+[node name="N132" type="Sprite2D" parent="N001/N008/N011/N012/N033/N068/N084/N131"]
+
+[node name="N133" type="Label" parent="N004/N006/N014/N028/N071"]
+
+[node name="N134" type="Sprite2D" parent="N001/N008/N124"]
+
+[node name="N135" type="Label" parent="N001/N008/N011/N012/N033"]
+
+[node name="N136" type="Sprite2D" parent="N003/N029/N049/N054/N069/N115/N121"]
+
+[node name="N137" type="Marker2D" parent="N003/N029/N049/N054/N069/N115/N121"]
+
+[node name="N138" type="Sprite2D" parent="N001/N008/N011/N025/N058/N065/N072/N104"]
+
+[node name="N139" type="Node2D" parent="N003/N024"]
+
+[node name="N140" type="Area2D" parent="N001/N008/N011/N012/N033/N068/N084/N110"]
+
+[node name="N141" type="CollisionShape2D" parent="N001/N008/N011/N012/N033/N068/N108"]
+
+[node name="N142" type="Marker2D" parent="N004/N034/N085/N119"]
+
+[node name="N143" type="Label" parent="N001/N008/N011/N013"]
+
+[node name="N144" type="Node2D" parent="N001/N008/N011/N025"]
+
+[node name="N145" type="Label" parent="N007/N103"]
+
+[node name="N146" type="Marker2D" parent="N001/N082/N086"]
+
+[node name="N147" type="Sprite2D" parent="N001/N027"]
+
+[node name="N148" type="Sprite2D" parent="N003/N029/N049"]
+
+[node name="N149" type="CollisionShape2D" parent="N003/N029/N049/N054/N069/N115/N121/N137"]
+
+[node name="N150" type="CollisionShape2D" parent="N004/N006/N014/N035"]
+
+[node name="N151" type="Area2D" parent="N001/N002/N023/N040/N046"]
+
+[node name="N152" type="Sprite2D" parent="N017/N039/N118"]
+
+[node name="N153" type="CollisionShape2D" parent="N001/N008/N011/N013/N019"]
+
+[node name="N154" type="Node2D" parent="N001/N008/N011/N012/N033/N068/N084/N110/N140"]
+
+[node name="N155" type="Label" parent="N001/N008/N011/N012"]
+
+[node name="N156" type="Marker2D" parent="N001/N008/N011/N025/N058/N065/N072/N104/N138"]
+
+[node name="N157" type="Node2D" parent="N003"]
+
+[node name="N158" type="Sprite2D" parent="N001/N008/N011/N025/N058/N060"]
+
+[node name="N159" type="CollisionShape2D" parent="N001/N008/N011/N025/N058/N065/N072/N104"]
+
+[node name="N160" type="Sprite2D" parent="N003/N009/N031/N123"]
+
+[node name="N161" type="Node2D" parent="N017/N039/N102"]
+
+[node name="N162" type="CollisionShape2D" parent="N001/N008/N011/N013/N042"]
+
+[node name="N163" type="CollisionShape2D" parent="."]
+
+[node name="N164" type="Marker2D" parent="N003/N009/N031/N067"]
+
+[node name="N165" type="Area2D" parent="N004/N059/N080/N093/N116"]
+
+[node name="N166" type="Label" parent="N001/N008/N011/N012/N033/N068/N108"]
+
+[node name="N167" type="Label" parent="N004/N034/N085/N119/N142"]
+
+[node name="N168" type="Sprite2D" parent="N001/N008/N124"]
+
+[node name="N169" type="Area2D" parent="N007/N015/N048"]
+
+[node name="N170" type="Node2D" parent="N003/N055"]
+
+[node name="N171" type="Label" parent="N003/N029/N049/N148"]
+
+[node name="N172" type="Node2D" parent="N001/N008/N011/N025/N058/N065/N072/N104/N138"]
+
+[node name="N173" type="Node2D" parent="N004/N059/N080"]
+
+[node name="N174" type="Timer" parent="N001/N008/N011/N012"]
+
+[node name="N175" type="Timer" parent="N017/N043/N044/N051/N057/N122"]
+
+[node name="N176" type="Sprite2D" parent="N001/N008/N011/N012/N033/N135"]
+
+[node name="N177" type="Node2D" parent="N017/N130"]
+
+[node name="N178" type="Node2D" parent="N004/N034/N047"]
+
+[node name="N179" type="Node2D" parent="N017/N039/N118/N152"]
+
+[node name="N180" type="Marker2D" parent="N001/N008/N011/N025/N058/N065/N072/N104/N138/N172"]
+
+[node name="N181" type="CollisionShape2D" parent="N001/N008/N011/N025/N058/N060"]
+
+[node name="N182" type="Timer" parent="N001/N002/N030"]
+
+[node name="N183" type="Timer" parent="N001/N002/N023/N041/N063"]
+
+[node name="N184" type="Node2D" parent="N017/N039/N118/N152"]
+
+[node name="N185" type="Node2D" parent="N001/N008/N011/N025/N058/N060/N158"]
+
+[node name="N186" type="Label" parent="N001/N008/N107"]
+
+[node name="N187" type="Timer" parent="N003/N029/N049/N054/N069/N115/N121/N137/N149"]
+
+[node name="N188" type="Area2D" parent="N004/N006/N014/N028/N071/N133"]
+
+[node name="N189" type="Sprite2D" parent="N001/N008/N011/N012/N033/N066"]
+
+[node name="N190" type="Label" parent="N003/N029/N049/N148/N171"]
+
+[node name="N191" type="Sprite2D" parent="N004/N059/N080"]
+
+[node name="N192" type="CollisionShape2D" parent="N003/N009/N031/N067"]
+
+[node name="N193" type="Label" parent="N001/N008/N011/N012/N033"]
+
+[node name="N194" type="Area2D" parent="N004/N059/N080/N093/N116/N165"]
+
+[node name="N195" type="Area2D" parent="N001/N008/N011/N025/N117"]
+
+[node name="N196" type="Node2D" parent="N003/N009/N031/N067/N192"]
+
+[node name="N197" type="CollisionShape2D" parent="N001/N002"]
+
+[node name="N198" type="Timer" parent="N001/N008/N011/N025/N058/N065/N072/N104/N159"]
+
+[node name="N199" type="Node2D" parent="N001/N008/N011/N025"]
+
+[node name="N200" type="Sprite2D" parent="N003/N029/N049/N054/N069/N115/N121/N137"]
+
+[node name="N201" type="Area2D" parent="N007/N015/N129"]
+
+[node name="N202" type="Area2D" parent="N001/N008/N011/N012/N033"]
+
+[node name="N203" type="Sprite2D" parent="N017"]
+
+[node name="N204" type="Area2D" parent="N001/N002/N023/N032/N081/N094"]
+
+[node name="N205" type="CollisionShape2D" parent="N001/N002/N023/N040"]
+
+[node name="N206" type="Label" parent="N003/N024/N139"]
+
+[node name="N207" type="Timer" parent="N003/N029/N049/N054/N077"]
+
+[node name="N208" type="Label" parent="N003/N024/N139/N206"]
+
+[node name="N209" type="Node2D" parent="N001/N008/N011/N012/N033/N135"]
+
+[node name="N210" type="Marker2D" parent="N003/N055/N170"]
+
+[node name="N211" type="Area2D" parent="N001/N008/N011/N012/N033/N068/N108/N141"]
+
+[node name="N212" type="Node2D" parent="N007/N015/N048/N169"]
+
+[node name="N213" type="Area2D" parent="N004/N034"]
+
+[node name="N214" type="Node2D" parent="N003/N029"]
+
+[node name="N215" type="Timer" parent="N003/N029/N049/N148/N171/N190"]
+
+[node name="N216" type="Area2D" parent="N017/N039"]
+
+[node name="N217" type="Timer" parent="N001/N008/N011/N025/N058/N065/N072"]
+
+[node name="N218" type="Label" parent="N001/N008/N020/N053"]
+
+[node name="N219" type="Sprite2D" parent="N004/N006/N014/N087"]
+
+[node name="N220" type="Label" parent="N017/N043/N044/N051/N057/N122/N175"]
+
+[node name="N221" type="Area2D" parent="N001/N008/N020/N053/N218"]
+
+[node name="N222" type="CollisionShape2D" parent="N007/N015/N129"]
+
+[node name="N223" type="Marker2D" parent="N017/N050/N064"]
+
+[node name="N224" type="Node2D" parent="N001/N008/N011/N013"]
+
+[node name="N225" type="CollisionShape2D" parent="N001/N008/N011/N013/N042/N162"]
+
+[node name="N226" type="Area2D" parent="N007/N015/N048/N169/N212"]
+
+[node name="N227" type="Node2D" parent="N001/N008/N011"]
+
+[node name="N228" type="Marker2D" parent="N004/N034/N085"]
+
+[node name="N229" type="Label" parent="N001/N008/N011/N012/N033"]
+
+[node name="N230" type="Sprite2D" parent="N003/N009/N031/N067"]
+
+[node name="N231" type="CollisionShape2D" parent="N001/N008/N011/N012/N033/N066/N189"]
+
+[node name="N232" type="Label" parent="N001/N008/N011/N012/N033/N068/N108/N141"]
+
+[node name="N233" type="Timer" parent="N001/N008/N016/N109"]
+
+[node name="N234" type="Node2D" parent="N001/N002"]
+
+[node name="N235" type="Label" parent="N001/N008/N011/N013/N019"]
+
+[node name="N236" type="Sprite2D" parent="N001/N008/N011/N012/N033/N066/N189/N231"]
+
+[node name="N237" type="Node2D" parent="N003/N024/N139"]
+
+[node name="N238" type="Area2D" parent="N004/N034/N213"]
+
+[node name="N239" type="Timer" parent="N003/N029/N049/N054/N069/N115/N121/N137/N149"]
+
+[node name="N240" type="CollisionShape2D" parent="N004/N006/N014/N037"]
+
+[node name="N241" type="Node2D" parent="N001/N002/N023/N032"]
+
+[node name="N242" type="Area2D" parent="N001/N008/N078"]
+
+[node name="N243" type="Marker2D" parent="N003/N009/N031/N067/N230"]
+
+[node name="N244" type="Node2D" parent="N017/N043/N044/N051/N057/N122/N175/N220"]
+
+[node name="N245" type="Area2D" parent="N003/N009/N031/N067/N230"]
+
+[node name="N246" type="Label" parent="N001/N008/N020/N053"]
+
+[node name="N247" type="Label" parent="N001/N002/N023/N041/N063"]
+
+[node name="N248" type="Area2D" parent="N001/N008/N026"]
+
+[node name="N249" type="Timer" parent="N001/N008/N011/N025/N199"]
+
+[node name="N250" type="Marker2D" parent="N007/N015/N048/N169/N212/N226"]
+
+[node name="N251" type="Timer" parent="N001/N008/N011/N025/N058/N065/N072/N104"]
+
+[node name="N252" type="Sprite2D" parent="N004/N059/N080/N191"]
+
+[node name="N253" type="Sprite2D" parent="N001/N008/N011/N012/N033/N066/N189/N231/N236"]
+
+[node name="N254" type="Sprite2D" parent="N001/N008/N020/N053/N218/N221"]
+
+[node name="N255" type="Marker2D" parent="N001/N008/N011/N025/N199/N249"]
+
+[node name="N256" type="CollisionShape2D" parent="N001/N008/N011/N012/N033/N090"]
+
+[node name="N257" type="Sprite2D" parent="N001/N008/N011/N012"]
+
+[node name="N258" type="Marker2D" parent="N003/N055/N170"]
+
+[node name="N259" type="Marker2D" parent="N003/N055/N170/N210"]
+
+[node name="N260" type="Area2D" parent="N004/N006/N014/N075/N127"]
+
+[node name="N261" type="Marker2D" parent="N001/N002/N023/N032/N081"]
+
+[node name="N262" type="CollisionShape2D" parent="N003/N055"]
+
+[node name="N263" type="Marker2D" parent="N001/N008/N011/N013/N019"]
+
+[node name="N264" type="Sprite2D" parent="N004/N006/N014/N037/N240"]
+
+[node name="N265" type="Marker2D" parent="N017/N039/N102"]
+
+[node name="N266" type="Area2D" parent="N001/N008/N011/N013/N019/N235"]
+
+[node name="N267" type="Marker2D" parent="N001/N008/N011/N025/N058/N065/N072/N104/N138/N156"]
+
+[node name="N268" type="Sprite2D" parent="N004/N059/N080/N093/N116"]
+
+[node name="N269" type="Label" parent="N001/N008/N011/N012"]
+
+[node name="N270" type="CollisionShape2D" parent="N003/N009/N031/N067/N098"]
+
+[node name="N271" type="Area2D" parent="N001/N008/N124/N168"]
+
+[node name="N272" type="Marker2D" parent="N004/N006/N014/N035"]
+
+[node name="N273" type="Area2D" parent="N004/N034/N085/N119/N142"]
+
+[node name="N274" type="CollisionShape2D" parent="N004/N006/N014/N075/N127/N260"]
+
+[node name="N275" type="Area2D" parent="N004/N006/N014/N075/N127/N260/N274"]
+
+[node name="N276" type="Area2D" parent="N004/N059"]
+
+[node name="N277" type="Timer" parent="N003/N009/N010/N022/N091"]
+
+[node name="N278" type="Node2D" parent="N001/N008/N011/N012/N033/N135"]
+
+[node name="N279" type="Timer" parent="N003/N055"]
+
+[node name="N280" type="Area2D" parent="N007/N015/N129/N222"]
+
+[node name="N281" type="CollisionShape2D" parent="N003/N009/N031/N123/N160"]
+
+[node name="N282" type="Node2D" parent="N001/N002/N023/N032/N081/N261"]
+
+[node name="N283" type="Timer" parent="N001/N002/N197"]
+
+[node name="N284" type="Area2D" parent="N001/N008/N020/N097"]
+
+[node name="N285" type="Label" parent="N003/N009/N010/N022"]
+
+[node name="N286" type="Node2D" parent="N017/N050/N064/N223"]
+
+[node name="N287" type="Marker2D" parent="N001/N008/N011/N013/N019/N235/N266"]
+
+[node name="N288" type="Label" parent="N004/N006/N014/N075/N127/N260/N274/N275"]
+
+[node name="N289" type="Area2D" parent="N001/N008/N020/N062/N100"]
+
+[node name="N290" type="Node2D" parent="N017/N043/N044/N051/N057/N122/N175/N220"]
+
+[node name="N291" type="Timer" parent="N007/N015/N048/N169"]
+
+[node name="N292" type="Label" parent="N003/N009/N031/N123/N160"]
+
+[node name="N293" type="Label" parent="N001/N002/N023/N041/N063"]
+
+[node name="N294" type="Timer" parent="N001/N008/N011/N013/N019/N153"]
+
+[node name="N295" type="Label" parent="N001/N008/N011/N025/N058/N060/N158"]
+
+[node name="N296" type="Area2D" parent="N001/N008/N011/N012/N033/N135/N209"]
+
+[node name="N297" type="Label" parent="N003/N024/N139/N206"]
+
+[node name="N298" type="Timer" parent="N001/N002/N023/N040/N046/N151"]
+
+[node name="N299" type="Sprite2D" parent="N001/N008/N011/N025/N058/N065"]

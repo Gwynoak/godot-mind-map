@@ -1,0 +1,17 @@
+; Godot Mind Map test project. The addon lives in addons/godot_mind_map/.
+
+config_version=5
+
+[application]
+
+config/name="Godot Mind Map"
+config/features=PackedStringArray("4.7")
+run/main_scene="res://samples/small.tscn"
+
+[debug]
+
+gdscript/warnings/untyped_declaration=1
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godot_mind_map/plugin.cfg")

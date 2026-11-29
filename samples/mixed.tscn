@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://samples/small.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://samples/deep.tscn" id="2"]
+[ext_resource type="Script" path="res://samples/sample_script.gd" id="3"]
+
+[node name="Mixed" type="Node"]
+script = ExtResource("3")
+
+[node name="LevelA" parent="." instance=ExtResource("1")]
+
+[node name="LevelB" parent="." instance=ExtResource("1")]
+
+[node name="Spawner" type="Node2D" parent="."]
+
+[node name="Timer" type="Timer" parent="Spawner"]
+
+[node name="DeepPart" parent="Spawner" instance=ExtResource("2")]

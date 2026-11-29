@@ -1,0 +1,9 @@
+# Godot
+.godot/
+*.tmp
+*.translation
+export.cfg
+export_credentials.cfg
+# OS
+Thumbs.db
+.DS_Store

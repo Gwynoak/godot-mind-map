@@ -1,0 +1,52 @@
+# Godot Mind Map
+
+A Godot editor plugin that shows the edited scene as a **radial mind map** in its own main-screen tab (beside 2D, 3D and Script).
+
+> **Status: v0.1, read-only preview.** The map mirrors the current scene. Editing (drag to reorder, connecting signals, and so on) arrives in later versions.
+
+## Requirements
+- Latest stable Godot 4 (developed against **4.7.x**). Older versions are not supported.
+- Standard build (no .NET needed). The plugin is pure GDScript.
+
+## Try it
+1. Clone this repo and open `project.godot` in Godot.
+2. The plugin is already enabled (Project → Project Settings → Plugins → *Godot Mind Map*).
+3. Open a scene from `samples/` and click the **Mind Map** tab at the top of the editor.
+
+| Control | Action |
+|---|---|
+| Left or middle drag | Pan |
+| Mouse wheel | Zoom (towards the cursor) |
+| **F** / *Frame All* | Fit the whole map |
+| Hover | Shows the node's name, type, path, instance and script in the toolbar |
+
+## How the map reads
+- The root sits in the middle. Its children fan clockwise starting at 12 o'clock.
+- Every other node fans its children forward from the link it hangs on. Child order = clockwise order, starting from that incoming link.
+- Children are at most 75% of their parent's size and shrink further in crowded fans.
+- Outline colours: accent = scene root, warning colour = instanced scene. Badges show scripts and instances.
+
+## Use in your own project
+Copy `addons/godot_mind_map/` into your project's `addons/` folder and enable it under Project Settings → Plugins.
+
+## Tests
+Headless unit tests for the layout engine and scene model:
+
+```
+godot --headless --path . --script res://tests/run_tests.gd
+```
+
+On Windows, use the console executable, for example `Godot_v4.7.2-stable_win64_console.exe`.
+
+## Layout
+```
+addons/godot_mind_map/
+  plugin.gd            EditorPlugin: main-screen tab and editor wiring
+  core/scene_model.gd  read-only snapshot of the edited scene tree
+  core/layout_engine.gd pure radial ("balloon") layout + ordering math
+  view/main_panel.gd   toolbar + canvas
+  view/map_canvas.gd   drawing, pan/zoom, hit testing
+  view/map_style.gd    editor-theme colours, fonts and icons
+samples/               test scenes (small, deep, wide, large, mixed)
+tests/                 headless test runner + suites
+```
