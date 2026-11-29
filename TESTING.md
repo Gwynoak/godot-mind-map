@@ -10,11 +10,21 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 14 tests, v0.2: 21 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 14 tests, v0.2: 21 tests, v0.2.1: 22 tests).
 
 ---
 
-## v0.2: drag, tethered subtrees, reorder (current)
+## v0.2.1: live refresh for Editable Children + scripts, strict typing (current)
+
+1. **Tests:** 22 tests, 22 passed.
+2. **No warnings:** open the project. Output shows no errors and no "untyped declaration" warnings (these now count as errors, so the plugin would fail to load if any slipped through).
+3. **Editable Children:** in `mixed.tscn` with the Mind Map tab open, right-click `LevelA` in the Scene dock → Editable Children. Within about half a second its insides appear on the map without touching anything. Turn it off again: they disappear.
+4. **Script badge:** attach a script to any node with no badge (Scene dock → Attach Script). The script badge appears within about half a second. Detach it: the badge goes.
+5. **Idle cost:** leave the Mind Map tab open on `large.tscn` for a minute. The editor stays smooth (the check only runs while the tab is visible).
+
+---
+
+## v0.2: drag, tethered subtrees, reorder
 
 Setup: open the project, then open `samples/small.tscn` and the **Mind Map** tab.
 

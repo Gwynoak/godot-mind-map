@@ -62,3 +62,20 @@ func test_null_root() -> void:
 	var model := SceneModel.new()
 	model.build(null)
 	check(model.size() == 0, "null root gives empty model")
+
+
+func test_state_detects_editable_and_script_changes() -> void:
+	var root := Node.new()
+	var inst: Node = _add(root, "Instance", root)
+	inst.scene_file_path = "res://samples/small.tscn"
+	var plain: Node = _add(root, "Plain", root)
+	var model := SceneModel.new()
+	model.build(root)
+	check(model.current_state() == model.state_at_build, "no change right after build")
+	root.set_editable_instance(inst, true)
+	check(model.current_state() != model.state_at_build, "Editable Children toggle detected")
+	model.build(root)
+	check(model.current_state() == model.state_at_build, "rebuild resets the state")
+	plain.set_script(load("res://samples/sample_script.gd"))
+	check(model.current_state() != model.state_at_build, "script attach detected")
+	root.free()

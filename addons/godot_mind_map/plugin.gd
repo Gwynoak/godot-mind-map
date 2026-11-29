@@ -19,6 +19,11 @@ var _root: Node = null
 var _visible: bool = false
 var _dirty: bool = false
 var _watched: Array[Node] = []
+var _poll_timer: Timer = null
+
+## How often to check for changes that send no editor signal
+## (Editable Children toggled, script attached or removed).
+const POLL_SECONDS: float = 0.5
 
 
 func _enter_tree() -> void:
@@ -39,6 +44,10 @@ func _enter_tree() -> void:
 	tree.node_removed.connect(_on_tree_node_event)
 	tree.node_renamed.connect(_on_tree_node_event)
 	EditorInterface.get_base_control().theme_changed.connect(_on_editor_theme_changed)
+	_poll_timer = Timer.new()
+	_poll_timer.wait_time = POLL_SECONDS
+	_poll_timer.timeout.connect(_on_poll)
+	add_child(_poll_timer)
 	_root = EditorInterface.get_edited_scene_root()
 
 
@@ -56,6 +65,9 @@ func _exit_tree() -> void:
 	if base.theme_changed.is_connected(_on_editor_theme_changed):
 		base.theme_changed.disconnect(_on_editor_theme_changed)
 	_unwatch_all()
+	if _poll_timer != null:
+		_poll_timer.queue_free()
+		_poll_timer = null
 	if _panel != null:
 		_panel.queue_free()
 		_panel = null
@@ -90,6 +102,10 @@ func _make_visible(visible: bool) -> void:
 	_panel.visible = visible
 	if visible:
 		_mark_dirty()
+		if _poll_timer != null:
+			_poll_timer.start()
+	elif _poll_timer != null:
+		_poll_timer.stop()
 
 
 ## Editor theme changed (e.g. dark/light switch): restyle the map.
@@ -110,6 +126,15 @@ func _on_tree_node_event(node: Node) -> void:
 
 func _on_child_order_changed() -> void:
 	_mark_dirty()
+
+
+func _on_poll() -> void:
+	if not _visible or _dirty or _model == null or _model.size() == 0:
+		return
+	if not is_instance_valid(_model.root):
+		return
+	if _model.current_state() != _model.state_at_build:
+		_mark_dirty()
 
 
 func _is_in_edited_scene(node: Node) -> bool:

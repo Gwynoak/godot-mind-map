@@ -13,6 +13,8 @@ var children: Array[PackedInt32Array] = []
 var is_instance := PackedByteArray()
 ## 1 when the node has a script attached.
 var has_script := PackedByteArray()
+## current_state() as it was when the model was built.
+var state_at_build := PackedByteArray()
 
 
 func build(scene_root: Node) -> void:
@@ -22,8 +24,10 @@ func build(scene_root: Node) -> void:
 	is_instance = PackedByteArray()
 	has_script = PackedByteArray()
 	if scene_root == null:
+		state_at_build = PackedByteArray()
 		return
 	_add(scene_root)
+	state_at_build = current_state()
 
 
 func size() -> int:
@@ -44,6 +48,25 @@ func is_shown(node: Node) -> bool:
 	if node_owner == root:
 		return true
 	return root.is_editable_instance(node_owner)
+
+
+## Snapshot of state that changes without any tree signal: per node,
+## bit 0 = has a script, bit 1 = instance with Editable Children on.
+## Compare with [member state_at_build] to see whether a rebuild is needed.
+func current_state() -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(nodes.size())
+	for i: int in nodes.size():
+		var item: Variant = nodes[i]
+		if not is_instance_valid(item):
+			out[i] = 255
+			continue
+		var node: Node = item
+		var bits: int = 1 if node.get_script() != null else 0
+		if is_instance[i] == 1 and root.is_editable_instance(node):
+			bits |= 2
+		out[i] = bits
+	return out
 
 
 ## Path of [param node] relative to the root, used as a stable key ("." = root).
