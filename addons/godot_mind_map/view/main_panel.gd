@@ -28,6 +28,8 @@ var _scene_key: String = ""
 var _views: Dictionary = {}
 ## Nodes currently selected in the editor (Scene dock / map).
 var _selected_nodes: Array[Node] = []
+## Last selection marks (map index -> 1 or 2), for Focus.
+var _marks: Dictionary = {}
 var _store: LayoutStore = null
 var _commands: EditCommands = null
 
@@ -46,6 +48,12 @@ func _init() -> void:
 	frame_btn.flat = true
 	frame_btn.pressed.connect(_on_frame_pressed)
 	bar.add_child(frame_btn)
+	var focus_btn := Button.new()
+	focus_btn.text = "Focus Selected"
+	focus_btn.tooltip_text = "Glide the map to the selected node(s) (zoom is kept)"
+	focus_btn.flat = true
+	focus_btn.pressed.connect(_on_focus_pressed)
+	bar.add_child(focus_btn)
 	var refresh_btn := Button.new()
 	refresh_btn.text = "Refresh"
 	refresh_btn.tooltip_text = "Rebuild the map from the scene"
@@ -212,6 +220,7 @@ func _apply_selection() -> void:
 	var out: Dictionary = {}
 	if _model != null:
 		out = _model.selection_marks(_selected_nodes)
+	_marks = out
 	_canvas.set_selection(out)
 
 
@@ -357,6 +366,14 @@ func _sibling_list(index: int) -> PackedInt32Array:
 func _on_reset_pressed() -> void:
 	if _model != null and _commands != null and _scene_key != "":
 		_commands.reset_layout(_model.root, _scene_key)
+
+
+func _on_focus_pressed() -> void:
+	var targets: Array[int] = []
+	for k: Variant in _marks:
+		targets.append(int(k))
+	if not _canvas.focus_on(targets):
+		_status.text = "Nothing selected to focus on: select a node in the Scene dock or on the map"
 
 
 func _on_frame_pressed() -> void:

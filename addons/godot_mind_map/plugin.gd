@@ -21,18 +21,26 @@ var _visible: bool = false
 var _dirty: bool = false
 var _watched: Array[Node] = []
 var _poll_timer: Timer = null
+var _autosave_timer: Timer = null
+# Scene keys with layout changes not yet written to their sidecar.
+var _autosave_pending: Dictionary = {}
 # Scene key of the last map shown ("unsaved:<id>" for never-saved scenes).
 var _last_key: String = ""
 
 ## How often to check for changes that send no editor signal
 ## (Editable Children toggled, script attached or removed).
 const POLL_SECONDS: float = 0.5
+## Quiet time after the last layout change before the sidecar is written.
+## Store changes only happen on drop/turn/collapse/undo, never mid-drag, and
+## this is longer than the ~0.25 s glide, so nodes have landed by then.
+const AUTOSAVE_SECONDS: float = 1.0
 
 
 func _enter_tree() -> void:
 	_model = SceneModel.new()
 	_store = LayoutStore.new()
 	_store.changed.connect(_mark_dirty)
+	_store.changed.connect(_on_layout_changed)
 	_commands = EditCommands.new(get_undo_redo(), _store)
 	_panel = MainPanel.new()
 	_panel.setup(_store, _commands)
@@ -55,6 +63,11 @@ func _enter_tree() -> void:
 	_poll_timer.wait_time = POLL_SECONDS
 	_poll_timer.timeout.connect(_on_poll)
 	add_child(_poll_timer)
+	_autosave_timer = Timer.new()
+	_autosave_timer.one_shot = true
+	_autosave_timer.wait_time = AUTOSAVE_SECONDS
+	_autosave_timer.timeout.connect(_on_autosave_timeout)
+	add_child(_autosave_timer)
 	_root = EditorInterface.get_edited_scene_root()
 
 
@@ -80,11 +93,17 @@ func _exit_tree() -> void:
 	if _poll_timer != null:
 		_poll_timer.queue_free()
 		_poll_timer = null
+	if _autosave_timer != null:
+		_flush_autosave()
+		_autosave_timer.queue_free()
+		_autosave_timer = null
 	if _panel != null:
 		_panel.queue_free()
 		_panel = null
 	if _store != null and _store.changed.is_connected(_mark_dirty):
 		_store.changed.disconnect(_mark_dirty)
+	if _store != null and _store.changed.is_connected(_on_layout_changed):
+		_store.changed.disconnect(_on_layout_changed)
 	_model = null
 	_store = null
 	_commands = null
@@ -169,6 +188,28 @@ func _save_sidecar(scene_key: String) -> void:
 	var err: Error = SidecarStore.save_text(scene_key, text)
 	if err != OK:
 		push_warning("Godot Mind Map: could not save %s (error %d)" % [SidecarStore.path_for(scene_key), err])
+
+
+## The layout of the shown scene changed (drop, turn, collapse, undo, reset):
+## save it after a short quiet period, so bursts of changes write once.
+func _on_layout_changed() -> void:
+	if _last_key == "" or _autosave_timer == null:
+		return
+	_autosave_pending[_last_key] = true
+	_autosave_timer.start()
+
+
+func _on_autosave_timeout() -> void:
+	_flush_autosave()
+
+
+func _flush_autosave() -> void:
+	if _store == null or _panel == null:
+		_autosave_pending.clear()
+		return
+	for key: Variant in _autosave_pending:
+		_save_sidecar(str(key))
+	_autosave_pending.clear()
 
 
 ## A scene was saved (Ctrl+S): save its map layout next to it.

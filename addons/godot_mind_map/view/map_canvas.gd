@@ -64,6 +64,8 @@ const PILL_AVOID_SHIFT: float = 0.95
 const SETTLE_RATE: float = 14.0
 ## Close enough to stop animating (world units).
 const SETTLE_EPSILON: float = 0.25
+## Focus pan speed (1/s); a little slower than node settling.
+const PAN_RATE: float = 10.0
 
 enum Gesture { NONE, PAN, NODE_PRESS, NODE_DRAG, ROTATE }
 
@@ -105,6 +107,9 @@ var _click_moved: bool = false
 # Selection highlight: index -> 1 (selected) or 2 (selection hidden inside
 # this collapsed node).
 var _selected: Dictionary = {}
+# Smooth pan (Focus): target offset while gliding.
+var _pan_target := Vector2.ZERO
+var _pan_animating: bool = false
 
 
 func _init() -> void:
@@ -123,25 +128,68 @@ static func settle(from: Vector2, to: Vector2, rate: float, delta: float) -> Vec
 
 
 func _process(delta: float) -> void:
-	if not _animating or _display.size() != _positions.size():
-		_animating = false
-		set_process(false)
-		return
-	var moving: bool = false
-	var eps2: float = SETTLE_EPSILON * SETTLE_EPSILON
-	for i: int in _display.size():
-		var target: Vector2 = _positions[i]
-		if _display[i].distance_squared_to(target) > eps2:
-			_display[i] = settle(_display[i], target, SETTLE_RATE, delta)
-			moving = true
+	var busy: bool = false
+	if _pan_animating:
+		_offset = settle(_offset, _pan_target, PAN_RATE, delta)
+		if _offset.distance_to(_pan_target) <= 0.5:
+			_offset = _pan_target
+			_pan_animating = false
 		else:
-			_display[i] = target
-	if _gesture == Gesture.NODE_DRAG:
-		_snap_subtree(_press_index)
-	queue_redraw()
-	if not moving:
+			busy = true
+		queue_redraw()
+	if _animating and _display.size() == _positions.size():
+		var moving: bool = false
+		var eps2: float = SETTLE_EPSILON * SETTLE_EPSILON
+		for i: int in _display.size():
+			var target: Vector2 = _positions[i]
+			if _display[i].distance_squared_to(target) > eps2:
+				_display[i] = settle(_display[i], target, SETTLE_RATE, delta)
+				moving = true
+			else:
+				_display[i] = target
+		if _gesture == Gesture.NODE_DRAG:
+			_snap_subtree(_press_index)
+		queue_redraw()
+		if moving:
+			busy = true
+		else:
+			_animating = false
+	else:
 		_animating = false
+	if not busy:
 		set_process(false)
+
+
+## Glide the view so [param indices] (map indices) are centred; zoom is kept.
+## Returns false when there is nothing to focus on.
+func focus_on(indices: Array[int]) -> bool:
+	if indices.is_empty() or _display.is_empty():
+		return false
+	var box := Rect2()
+	var first: bool = true
+	for i: int in indices:
+		if i < 0 or i >= _display.size():
+			continue
+		var r: float = _radii[i]
+		var node_box := Rect2(_positions[i] - Vector2(r, r), Vector2(r, r) * 2.0)
+		box = node_box if first else box.merge(node_box)
+		first = false
+	if first:
+		return false
+	_pan_target = focus_offset(size, _zoom, box)
+	_pan_animating = true
+	set_process(true)
+	return true
+
+
+## View offset that puts the centre of [param world_box] in the middle of a
+## view of [param view_size] at [param zoom].
+static func focus_offset(view_size: Vector2, zoom: float, world_box: Rect2) -> Vector2:
+	return view_size * 0.5 - world_box.get_center() * zoom
+
+
+func _stop_pan_animation() -> void:
+	_pan_animating = false
 
 
 func _start_settle() -> void:
@@ -229,6 +277,7 @@ func get_view() -> Dictionary:
 
 
 func set_view(view: Dictionary) -> void:
+	_stop_pan_animation()
 	_offset = view.get("offset", Vector2.ZERO)
 	_zoom = clampf(float(view.get("zoom", 1.0)), ZOOM_MIN, ZOOM_MAX)
 	_frame_pending = false
@@ -241,6 +290,7 @@ func frame_all() -> void:
 		_frame_pending = true
 		return
 	_frame_pending = false
+	_stop_pan_animation()
 	var bounds := Rect2(_positions[0], Vector2.ZERO)
 	for i: int in _positions.size():
 		var r: float = _radii[i]
@@ -369,6 +419,7 @@ func _gui_input(event: InputEvent) -> void:
 		var mm: InputEventMouseMotion = event
 		match _gesture:
 			Gesture.PAN:
+				_stop_pan_animation()
 				_offset += mm.relative
 				if mm.position.distance_to(_press_pos) >= DRAG_THRESHOLD_PX:
 					_click_moved = true
@@ -463,6 +514,7 @@ func _update_hover(pos: Vector2) -> void:
 
 
 func _zoom_at(screen_pos: Vector2, factor: float) -> void:
+	_stop_pan_animation()
 	var world: Vector2 = to_world(screen_pos)
 	_zoom = clampf(_zoom * factor, ZOOM_MIN, ZOOM_MAX)
 	_offset = screen_pos - world * _zoom

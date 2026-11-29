@@ -25,3 +25,13 @@ func test_settle_is_quick_and_frame_rate_independent() -> void:
 	check(at60.distance_to(to) < to.length() * 0.05, "within 5% after 0.25 s at 60 fps")
 	check(absf(at60.distance_to(to) - at30.distance_to(to)) < to.length() * 0.03,
 			"30 fps and 60 fps end up in nearly the same place")
+
+
+func test_focus_offset_centres_the_box() -> void:
+	var view := Vector2(800.0, 600.0)
+	var box := Rect2(Vector2(100.0, 50.0), Vector2(40.0, 20.0))
+	var zoom: float = 2.0
+	var off: Vector2 = MapCanvas.focus_offset(view, zoom, box)
+	# screen = offset + world * zoom; the box centre must land on the view centre.
+	var centre_on_screen: Vector2 = off + box.get_center() * zoom
+	check(centre_on_screen.is_equal_approx(view * 0.5), "box centre lands mid-view (got %s)" % centre_on_screen)

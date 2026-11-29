@@ -10,11 +10,29 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48 tests).
 
 ---
 
-## v0.5: saved layout (sidecar files) (current)
+## v0.5.1: auto-save + Focus Selected (current)
+
+Setup: `samples/small.tscn`, Mind Map tab. Keep `.mindmap/samples/small.tscn.json` open in a text editor that reloads on change (or watch `git status`).
+
+1. **Tests:** 48 tests, 48 passed.
+2. **Saves after a drop, not during:** drag `Player` around for a few seconds without releasing. The file doesn't change. Release: about a second after it lands, the file updates (without Ctrl+S).
+3. **Burst = one save:** make three quick changes (move a node, turn a fan, collapse a node) within a second of each other. The file is written once, about a second after the last change.
+4. **Undo/redo and Reset Layout:** each also auto-saves about a second later.
+5. **Pan/zoom alone don't save:** pan and zoom around. The file doesn't change. The next layout change (or Ctrl+S) saves the new view along with it.
+6. **Back to auto:** *Reset Layout* + *Expand All*. About a second later the file is deleted.
+7. **Focus Selected:** select `Enemy2` in the Scene dock, pan far away, click *Focus Selected*. The map glides back so `Enemy2` is centred; zoom stays the same.
+8. **Focus several:** Ctrl+click `Camera` and `Score`, then *Focus Selected*. The map centres on the group.
+9. **Focus a hidden node:** collapse `Enemies`, select `Enemy1` in the Scene dock, *Focus Selected*. The map centres on `Enemies` (green halo).
+10. **Nothing selected:** clear the selection, *Focus Selected*. The toolbar says there's nothing to focus on; the map doesn't move.
+11. **Interrupt:** start a Focus glide and immediately scroll or drag. The glide stops and your input wins.
+
+---
+
+## v0.5: saved layout (sidecar files)
 
 Each scene's map layout is now saved to `res://.mindmap/<scene path>.json` whenever the scene is saved.
 The folder doesn't show in Godot's FileSystem dock (dot-folders are hidden); look in your file explorer or `git status`.

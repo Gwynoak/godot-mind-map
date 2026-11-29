@@ -2,7 +2,7 @@
 
 A Godot editor plugin that shows the edited scene as a **radial mind map** in its own main-screen tab (beside 2D, 3D and Script).
 
-> **Status: v0.5.** The map mirrors the current scene. Drag a child into one of its parent's numbered zones to reorder it; its subtree follows, and everything glides into place. Selection, Inspector access and signal connections arrive in later versions. See `TESTING.md` for the test checklists.
+> **Status: v0.5.1.** The map mirrors the current scene. Drag a child into one of its parent's numbered zones to reorder it; its subtree follows, and everything glides into place. Selection, Inspector access and signal connections arrive in later versions. See `TESTING.md` for the test checklists.
 
 ## Requirements
 - Latest stable Godot 4 (developed against **4.7.x**). Older versions are not supported.
@@ -20,6 +20,7 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 | Link numbers | Every link shows the child's order (1, 2, 3…) |
 | Hover a node with children, click its **−** | Collapse it: its branch folds away and it shows a **+N** pill |
 | Click a **+N** pill | Expand the node again (children grow back out) |
+| *Focus Selected* | Glide the map to the selected node(s), keeping the zoom |
 | *Expand All* / *Collapse All* | Open everything / fold every node with children except the root |
 | Click a node | Select it (Scene dock + Inspector follow). Ctrl/Shift+click adds or removes it |
 | Click empty space | Clear the selection |
@@ -40,7 +41,7 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 - Collapsed nodes look stacked and carry a **+N** pill. Instances with Editable Children start collapsed.
 
 ## Saved layout
-Each scene's map layout (manual distances, fan turns, collapsed nodes, pan/zoom) is saved when the scene is saved, to
+Each scene's map layout (manual distances, fan turns, collapsed nodes, pan/zoom) is saved about a second after each layout change (drop, fan turn, collapse, undo) and whenever the scene is saved, to
 `res://.mindmap/<scene path>.json`. Godot ignores the dot-folder; commit it to git to share layouts. The files are sorted
 and rounded so diffs stay small. Delete a file to return that scene to the automatic layout.
 
