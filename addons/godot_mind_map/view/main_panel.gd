@@ -123,6 +123,31 @@ func show_model(full: SceneModel, scene_key: String) -> void:
 	_update_status(-1)
 
 
+## Use [param view] for [param scene_key] the next time it is shown (from the
+## sidecar). Ignored if the scene already has a view this session.
+func seed_view(scene_key: String, view: Dictionary) -> void:
+	if not view.has("offset") or _views.has(scene_key) or scene_key == _scene_key:
+		return
+	_views[scene_key] = view
+
+
+## The open scene was saved under a new key: carry its view over.
+func rename_scene_key(old_key: String, new_key: String) -> void:
+	if old_key == new_key:
+		return
+	if _scene_key == old_key:
+		_scene_key = new_key
+	elif _views.has(old_key):
+		_views[new_key] = _views[old_key]
+
+
+## The current view of [param scene_key] (live for the open scene).
+func view_for(scene_key: String) -> Dictionary:
+	if scene_key == _scene_key and _scene_key != "":
+		return _canvas.get_view()
+	return _views.get(scene_key, {})
+
+
 func show_empty(message: String) -> void:
 	if _scene_key != "":
 		_views[_scene_key] = _canvas.get_view()

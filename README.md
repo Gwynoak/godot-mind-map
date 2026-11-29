@@ -2,7 +2,7 @@
 
 A Godot editor plugin that shows the edited scene as a **radial mind map** in its own main-screen tab (beside 2D, 3D and Script).
 
-> **Status: v0.4.** The map mirrors the current scene. Drag a child into one of its parent's numbered zones to reorder it; its subtree follows, and everything glides into place. Selection, Inspector access and signal connections arrive in later versions. See `TESTING.md` for the test checklists.
+> **Status: v0.5.** The map mirrors the current scene. Drag a child into one of its parent's numbered zones to reorder it; its subtree follows, and everything glides into place. Selection, Inspector access and signal connections arrive in later versions. See `TESTING.md` for the test checklists.
 
 ## Requirements
 - Latest stable Godot 4 (developed against **4.7.x**). Older versions are not supported.
@@ -39,6 +39,11 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 - Outline colours: accent = scene root, warning colour = instanced scene. Badges show scripts and instances.
 - Collapsed nodes look stacked and carry a **+N** pill. Instances with Editable Children start collapsed.
 
+## Saved layout
+Each scene's map layout (manual distances, fan turns, collapsed nodes, pan/zoom) is saved when the scene is saved, to
+`res://.mindmap/<scene path>.json`. Godot ignores the dot-folder; commit it to git to share layouts. The files are sorted
+and rounded so diffs stay small. Delete a file to return that scene to the automatic layout.
+
 ## Use in your own project
 Copy `addons/godot_mind_map/` into your project's `addons/` folder and enable it under Project Settings → Plugins.
 
@@ -57,7 +62,8 @@ addons/godot_mind_map/
   plugin.gd            EditorPlugin: main-screen tab and editor wiring
   core/scene_model.gd  read-only snapshot of the edited scene tree
   core/layout_engine.gd pure radial ("balloon") layout + ordering math
-  core/layout_store.gd manual positions (session; saved to file in v0.4)
+  core/layout_store.gd distances, fan turns, collapse (per scene, in memory)
+  core/sidecar_store.gd save/load the layout as res://.mindmap/<scene>.json
   edit/edit_commands.gd every scene/layout change, through undo/redo
   view/main_panel.gd   toolbar + canvas
   view/map_canvas.gd   drawing, pan/zoom, hit testing

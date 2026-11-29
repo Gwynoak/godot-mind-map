@@ -10,11 +10,33 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47 tests).
 
 ---
 
-## v0.4: selection sync (current)
+## v0.5: saved layout (sidecar files) (current)
+
+Each scene's map layout is now saved to `res://.mindmap/<scene path>.json` whenever the scene is saved.
+The folder doesn't show in Godot's FileSystem dock (dot-folders are hidden); look in your file explorer or `git status`.
+
+1. **Tests:** 47 tests, 47 passed.
+2. **Save:** open `samples/small.tscn`. On the map: move `Player` further out, turn the root fan with its "1" handle, collapse `Enemies`, and pan/zoom a bit. Press Ctrl+S. `.mindmap/samples/small.tscn.json` now exists.
+3. **File contents:** open the file in a text editor. It shows `nodes` (Player's angle/distance), `fans` (the root "." rotation), `collapsed` (Enemies: true), `view`, and `scene_uid`. Keys are sorted; numbers are rounded.
+4. **Reload:** close and reopen the Godot project (or close the scene tab and reopen it). The Mind Map shows the same layout, the same collapse, and the same pan/zoom.
+5. **No churn:** save again without changing anything. The file isn't rewritten (`git status` shows no new change after the first commit of it).
+6. **Collapse-only changes:** collapse/expand something (this doesn't mark the scene modified), then *Scene → Save All Scenes* (or make any edit and Ctrl+S). The collapse choice is saved.
+7. **Back to auto:** *Reset Layout*, *Expand All*, then save. The sidecar file is deleted (nothing left worth saving).
+8. **New scene:** create a new scene with a few nodes, arrange it on the map, then save it as `samples/new_test.tscn`. Its sidecar appears and keeps the layout. (Delete both files afterwards.)
+9. **Save As:** open `small.tscn`, *Scene → Save Scene As* `samples/small_copy.tscn`. The copy gets its own sidecar with the same layout; `small.tscn.json` is untouched. (Delete the copy afterwards.)
+10. **Untouched scenes:** saving a scene you never opened on the Mind Map doesn't create a sidecar.
+11. **Hand-broken file:** put garbage in a sidecar and reopen the scene. The map just uses the automatic layout (no errors), and the next save writes a clean file.
+12. **Feel:** is saving on scene save right, or should it save as soon as the layout changes?
+
+Known limits: renaming a node (or moving the scene file in the FileSystem dock) loses that node's / scene's saved layout for now (FB-027).
+
+---
+
+## v0.4: selection sync
 
 Setup: `samples/small.tscn`, Mind Map tab open.
 

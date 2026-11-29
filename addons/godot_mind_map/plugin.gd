@@ -10,6 +10,7 @@ const MainPanel := preload("view/main_panel.gd")
 const SceneModel := preload("core/scene_model.gd")
 const LayoutStore := preload("core/layout_store.gd")
 const EditCommands := preload("edit/edit_commands.gd")
+const SidecarStore := preload("core/sidecar_store.gd")
 
 var _panel: MainPanel = null
 var _model: SceneModel = null
@@ -20,6 +21,8 @@ var _visible: bool = false
 var _dirty: bool = false
 var _watched: Array[Node] = []
 var _poll_timer: Timer = null
+# Scene key of the last map shown ("unsaved:<id>" for never-saved scenes).
+var _last_key: String = ""
 
 ## How often to check for changes that send no editor signal
 ## (Editable Children toggled, script attached or removed).
@@ -41,6 +44,7 @@ func _enter_tree() -> void:
 	_panel.hide()
 
 	scene_changed.connect(_on_scene_changed)
+	scene_saved.connect(_on_scene_saved)
 	var tree: SceneTree = get_tree()
 	tree.node_added.connect(_on_tree_node_event)
 	tree.node_removed.connect(_on_tree_node_event)
@@ -57,6 +61,8 @@ func _enter_tree() -> void:
 func _exit_tree() -> void:
 	if scene_changed.is_connected(_on_scene_changed):
 		scene_changed.disconnect(_on_scene_changed)
+	if scene_saved.is_connected(_on_scene_saved):
+		scene_saved.disconnect(_on_scene_saved)
 	var tree: SceneTree = get_tree()
 	if tree.node_added.is_connected(_on_tree_node_event):
 		tree.node_added.disconnect(_on_tree_node_event)
@@ -136,6 +142,57 @@ func _on_scene_changed(scene_root: Node) -> void:
 	_mark_dirty()
 
 
+# --- Sidecar (saved layout) ------------------------------------------------
+
+## First time a saved scene is shown: read its sidecar into the store.
+func _load_sidecar(scene_key: String) -> void:
+	if not scene_key.begins_with("res://") or _store.is_loaded(scene_key):
+		return
+	var data: Dictionary = SidecarStore.from_json(SidecarStore.load_text(scene_key))
+	if data.is_empty():
+		_store.mark_loaded(scene_key)
+		return
+	_store.import_scene(scene_key, data)
+	_panel.seed_view(scene_key, data.get("view", {}))
+
+
+## Write (or remove) the sidecar for one saved scene.
+func _save_sidecar(scene_key: String) -> void:
+	if not scene_key.begins_with("res://") or not _store.is_loaded(scene_key):
+		return
+	var raw: Dictionary = _store.export_scene(scene_key)
+	if not SidecarStore.has_content(raw):
+		SidecarStore.remove(scene_key)
+		return
+	var text: String = SidecarStore.to_json(raw, _panel.view_for(scene_key),
+			SidecarStore.scene_uid_text(scene_key))
+	var err: Error = SidecarStore.save_text(scene_key, text)
+	if err != OK:
+		push_warning("Godot Mind Map: could not save %s (error %d)" % [SidecarStore.path_for(scene_key), err])
+
+
+## A scene was saved (Ctrl+S): save its map layout next to it.
+func _on_scene_saved(filepath: String) -> void:
+	if _store == null or _panel == null:
+		return
+	# First save of a new scene, or Save Scene As: move the layout to the
+	# new path before writing it.
+	if _root != null and is_instance_valid(_root) and _root.scene_file_path == filepath \
+			and _last_key != "" and _last_key != filepath:
+		_store.rename_scene(_last_key, filepath)
+		_panel.rename_scene_key(_last_key, filepath)
+		_last_key = filepath
+	_save_sidecar(filepath)
+
+
+## Save All / editor closing: save every scene's map layout.
+func _save_external_data() -> void:
+	if _store == null or _panel == null:
+		return
+	for key: String in _store.scene_keys():
+		_save_sidecar(key)
+
+
 func _on_selection_changed() -> void:
 	if _panel != null:
 		_panel.set_selection(EditorInterface.get_selection().get_selected_nodes())
@@ -209,6 +266,8 @@ func _rebuild() -> void:
 	var key: String = _root.scene_file_path
 	if key == "":
 		key = "unsaved:%d" % _root.get_instance_id()
+	_load_sidecar(key)
+	_last_key = key
 	_panel.show_model(_model, key)
 	_panel.set_selection(EditorInterface.get_selection().get_selected_nodes())
 

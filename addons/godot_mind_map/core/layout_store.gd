@@ -13,6 +13,8 @@ signal changed
 var _scenes: Dictionary = {}
 var _rotations: Dictionary = {}
 var _collapse: Dictionary = {}
+# Scenes whose sidecar has been read (so it is only loaded once).
+var _loaded: Dictionary = {}
 
 
 ## The overrides for [param scene_key] (a copy; edit through the setters).
@@ -91,3 +93,56 @@ func set_collapsed(scene_key: String, path: String, value: bool) -> void:
 func set_collapse_scene(scene_key: String, data: Dictionary) -> void:
 	_collapse[scene_key] = data.duplicate()
 	changed.emit()
+
+
+## True once the sidecar for [param scene_key] has been read.
+func is_loaded(scene_key: String) -> bool:
+	return _loaded.has(scene_key)
+
+
+## Load a scene's saved layout (from SidecarStore.from_json) without emitting
+## [signal changed]; marks the scene as loaded.
+func import_scene(scene_key: String, data: Dictionary) -> void:
+	_scenes[scene_key] = (data.get("overrides", {}) as Dictionary).duplicate()
+	_rotations[scene_key] = (data.get("rotations", {}) as Dictionary).duplicate()
+	_collapse[scene_key] = (data.get("collapse", {}) as Dictionary).duplicate()
+	_loaded[scene_key] = true
+
+
+func mark_loaded(scene_key: String) -> void:
+	_loaded[scene_key] = true
+
+
+## A scene's layout in the form SidecarStore.to_json expects.
+func export_scene(scene_key: String) -> Dictionary:
+	return {
+		"overrides": get_scene(scene_key),
+		"rotations": get_rotations(scene_key),
+		"collapse": (_collapse.get(scene_key, {}) as Dictionary).duplicate(),
+	}
+
+
+## Every scene key the store has data for or has loaded.
+func scene_keys() -> PackedStringArray:
+	var keys: Dictionary = {}
+	for d: Dictionary in [_scenes, _rotations, _collapse, _loaded]:
+		for k: Variant in d:
+			keys[str(k)] = true
+	return PackedStringArray(keys.keys())
+
+
+## Move everything stored for [param old_key] to [param new_key] (a new scene
+## saved for the first time, or "Save Scene As"). Keeps old data for old_key
+## only when it was a real saved scene path.
+func rename_scene(old_key: String, new_key: String) -> void:
+	if old_key == new_key:
+		return
+	var keep_old: bool = old_key.begins_with("res://")
+	for d: Dictionary in [_scenes, _rotations, _collapse]:
+		if d.has(old_key):
+			d[new_key] = (d[old_key] as Dictionary).duplicate()
+			if not keep_old:
+				d.erase(old_key)
+	_loaded[new_key] = true
+	if not keep_old:
+		_loaded.erase(old_key)
