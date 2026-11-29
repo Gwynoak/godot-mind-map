@@ -96,6 +96,7 @@ func _init() -> void:
 	_canvas.node_clicked.connect(_on_node_clicked)
 	_canvas.reparent_preview.connect(_on_reparent_preview)
 	_canvas.node_reparented.connect(_on_node_reparented)
+	_canvas.reparent_mode_changed.connect(_on_reparent_mode_changed)
 	_canvas.empty_clicked.connect(_on_empty_clicked)
 	add_child(_canvas)
 
@@ -189,7 +190,7 @@ func _update_status(hovered: int) -> void:
 
 
 func _mode_hint() -> String:
-	return "drag a child into a numbered zone to reorder, hover a parent and drag its 1 to turn the fan"
+	return "drag a child into a numbered zone to reorder, hold R while dragging to reparent, drag the 1 on a parent to turn its fan"
 
 
 func _on_hovered_changed(index: int) -> void:
@@ -356,23 +357,46 @@ func _on_node_dropped(index: int, value: Vector2, order_index: int) -> void:
 	_commands.move_node(_model.root, _scene_key, node, _model.path_key(index), value, new_index)
 
 
-func _on_reparent_preview(index: int, target: int) -> void:
-	if _model == null or target < 0:
+func _on_reparent_preview(index: int, target: int, slot: int) -> void:
+	if _model == null:
 		return
 	var item: Variant = _model.nodes[index]
-	var dest: Variant = _model.nodes[target]
-	if not is_instance_valid(item) or not is_instance_valid(dest):
+	if not is_instance_valid(item):
 		return
-	_status.text = "Moving %s  ·  release to reparent under %s (becomes its last child)  ·  Esc cancels" % [
-			(item as Node).name, (dest as Node).name]
+	var node_name: String = String((item as Node).name)
+	if target < 0:
+		_status.text = "Reparent mode: move %s into a dashed range  ·  release outside to cancel  ·  Esc cancels" % node_name
+		return
+	var dest: Variant = _model.nodes[target]
+	if not is_instance_valid(dest):
+		return
+	var own_parent: bool = _sibling_list(index) == _model.children[target]
+	var count: int = _model.children[target].size()
+	if not own_parent:
+		count += 1
+	var verb: String = "reorder" if own_parent else "place"
+	_status.text = "Release to %s %s under %s as child %d of %d  ·  Esc cancels" % [
+			verb, node_name, (dest as Node).name, slot + 1, count]
 
 
-func _on_node_reparented(index: int, target: int) -> void:
+func _on_node_reparented(index: int, target: int, slot: int) -> void:
 	if _model == null or _commands == null or not _model.can_reparent(index, target):
 		return
 	var node: Node = _model.nodes[index]
 	var dest: Node = _model.nodes[target]
-	_commands.reparent_node(_model.root, _scene_key, node, _model.path_key(index), dest)
+	var others: Array[Node] = []
+	for c: int in _model.children[target]:
+		if c != index:
+			others.append(_model.nodes[c])
+	_commands.reparent_node(_model.root, _scene_key, node, _model.path_key(index), dest,
+			SceneModel.insert_index_for(others, slot))
+
+
+func _on_reparent_mode_changed(on: bool) -> void:
+	if on:
+		_status.text = "Reparent mode (R held): drag a node into a dashed range, its angle picks the slot"
+	else:
+		_update_status(-1)
 
 
 func _on_drag_cancelled() -> void:

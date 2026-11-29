@@ -361,3 +361,14 @@ static func child_order(index: int, parents: PackedInt32Array, children: Array[P
 	for k: int in sorted:
 		out.append(kids[k])
 	return out
+
+
+## Slot (0..count-1) that [param angle] picks when a fan centred on
+## [param base] with width [param span] is split into [param count] equal
+## slots, first slot at the fan's start. Angles outside clamp to the ends.
+static func equal_slot(base: float, span: float, count: int, angle: float) -> int:
+	if count <= 1 or span <= 0.0:
+		return 0
+	var rel: float = wrapf(angle - base, -PI, PI)
+	var t: float = clampf((rel + span * 0.5) / span, 0.0, 0.9999)
+	return int(t * float(count))

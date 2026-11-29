@@ -16,7 +16,8 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 | Control | Action |
 |---|---|
 | Left-drag a node | A ring of numbered zones appears round its parent; siblings re-flow live; on release it glides into its zone (undoable). Its distance from the parent is kept |
-| Drag a node and rest it on another node | The target glows and a dashed ghost link appears: release to make it the target's last child (undoable; keeps its transform) |
+| Hold **R** (before or during a drag) | Reparent mode: dashed gravity circles appear round every node the dragged one can join (bigger node, bigger range). The node moves freely; siblings stay put |
+| R-drag into a range | The target glows, a ghost link joins them and a numbered slot ring shows; the angle picks the slot. Release to place it there (undoable; keeps its transform). Inside its own parent's range it's a reorder. Release outside every range to cancel |
 | Hover a parent, drag its **1** handle | Turn the parent's fan, so zone 1 starts elsewhere (undoable) |
 | Link numbers | Every link shows the child's order (1, 2, 3…) |
 | Hover a node with children, click its **−** | Collapse it: its branch folds away and it shows a **+N** pill |

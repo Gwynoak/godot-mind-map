@@ -10,11 +10,34 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56 tests).
 
 ---
 
-## v0.6: reparent by drag + layouts that survive renames and moves (current)
+## v0.6.1: hold R to reparent, gravity ranges, slot choice (current)
+
+Replaces v0.6's hover-to-reparent. Items 6, 7 and 9–15 of v0.6 still apply (use R-drag where they say drag onto).
+Setup: `samples/small.tscn`, Mind Map tab.
+
+1. **Tests:** 56 tests, 56 passed.
+2. **Plain drag never reparents:** drag `Camera` over `UI` and any sibling, then release. It only reorders among `Player`'s children; no glow, no ghost link.
+3. **Sibling into sibling:** hold R and drag `Enemy1` onto `Enemy2`'s range, release. `Enemy1` becomes a child of `Enemy2` (this failed in v0.6).
+4. **Gravity circles:** hold R with nothing dragged (click the map first so it has focus). Faint dashed circles appear round every node; bigger nodes have bigger circles. Release R: they disappear.
+5. **Free move:** hold R and drag a node with siblings. Its siblings don't move; no zone ring round the old parent; its old link fades. Its own branch follows it.
+6. **Only valid targets:** while R-dragging, circles show only where it can go: not on itself, its own branch, or instance insides.
+7. **Slot ring:** enter `UI`'s range. `UI` glows, a dashed ghost link joins it, and a ring of numbered slots (one more than `UI`'s children) appears with the hovered slot highlighted. Circle round `UI`: the highlight follows the angle. The toolbar reads "Release to place Camera under UI as child k of n".
+8. **Place at a slot:** release on slot 1. In the Scene dock `Camera` is now `UI`'s first child; the map shows it in zone 1. Repeat for a middle slot and the last slot.
+9. **Own parent = reorder:** R-drag `Camera` within `Player`'s range and release on another slot. It reorders (toolbar says "reorder"), parent unchanged.
+10. **Cancel outside:** R-drag a node into empty space (outside every circle) and release. Nothing changes; it glides back. Esc while R-dragging also cancels.
+11. **Overlap:** where two circles overlap, the node it's deeper into (closer relative to its range) wins.
+12. **Toggle mid-drag:** start a plain drag, press R: switches to free move with circles. Release R mid-drag: back to zone reorder with siblings re-flowing.
+13. **R held first:** hold R, then press and drag a node: reparent mode is on from the start.
+14. **Undo/redo:** Ctrl+Z after a slot placement restores the old parent and order; Ctrl+Shift+Z puts it back at the same slot.
+15. **Focus loss:** hold R, alt-tab away, release R, come back. Reparent mode is off (no circles).
+
+---
+
+## v0.6: reparent by drag + layouts that survive renames and moves
 
 Setup: `samples/small.tscn`, Mind Map tab.
 

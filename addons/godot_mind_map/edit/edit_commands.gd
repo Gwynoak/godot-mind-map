@@ -34,12 +34,12 @@ func move_node(scene_root: Node, scene_key: String, node: Node, path: String,
 	_undo.commit_action()
 
 
-## Make [param node] a child of [param new_parent] (it becomes the last
-## child, i.e. the last zone). Keeps its global transform, like the Scene dock.
+## Make [param node] a child of [param new_parent], at Godot child index
+## [param new_index] (-1 = last child, i.e. the last zone). Keeps its global transform, like the Scene dock.
 ## The node's own manual distance is cleared (it starts fresh in the new fan);
 ## distances of its subtree follow it through the plugin's path remapping.
 func reparent_node(scene_root: Node, scene_key: String, node: Node, old_path: String,
-		new_parent: Node) -> void:
+		new_parent: Node, new_index: int = -1) -> void:
 	var old_parent: Node = node.get_parent()
 	var old_index: int = node.get_index()
 	var old_name: String = String(node.name)
@@ -51,6 +51,8 @@ func reparent_node(scene_root: Node, scene_key: String, node: Node, old_path: St
 	if new_name != old_name:
 		_undo.add_do_property(node, "name", new_name)
 	_undo.add_do_method(node, "reparent", new_parent, true)
+	if new_index >= 0:
+		_undo.add_do_method(new_parent, "move_child", node, new_index)
 	_undo.add_undo_method(node, "reparent", old_parent, true)
 	if new_name != old_name:
 		_undo.add_undo_property(node, "name", old_name)

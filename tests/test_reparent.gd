@@ -1,9 +1,11 @@
 extends "res://tests/test_base.gd"
 ## v0.6: reparent rules, unique names, layout key remapping, scene key moves.
+## v0.6.1: equal slots, insert index for a chosen slot.
 
 const SceneModel := preload("res://addons/godot_mind_map/core/scene_model.gd")
 const LayoutStore := preload("res://addons/godot_mind_map/core/layout_store.gd")
 const SidecarStore := preload("res://addons/godot_mind_map/core/sidecar_store.gd")
+const LayoutEngine := preload("res://addons/godot_mind_map/core/layout_engine.gd")
 
 
 func _add(parent: Node, node_name: String, owner_node: Node) -> Node:
@@ -100,3 +102,35 @@ func test_move_and_forget_scene() -> void:
 func test_scene_file_check() -> void:
 	check(SidecarStore.is_scene_file("res://x.tscn") and SidecarStore.is_scene_file("res://x.scn"), "scenes")
 	check(not SidecarStore.is_scene_file("res://x.gd"), "scripts aren't scenes")
+
+
+## v0.6.1: slot picked by angle in an equal split of the fan.
+func test_equal_slot() -> void:
+	# Fan centred on 0 rad, 90 degrees wide, 3 slots of 30 degrees.
+	var span: float = PI * 0.5
+	check(LayoutEngine.equal_slot(0.0, span, 3, deg_to_rad(-40.0)) == 0, "start of fan -> slot 0")
+	check(LayoutEngine.equal_slot(0.0, span, 3, 0.0) == 1, "middle -> slot 1")
+	check(LayoutEngine.equal_slot(0.0, span, 3, deg_to_rad(40.0)) == 2, "end -> slot 2")
+	check(LayoutEngine.equal_slot(0.0, span, 3, deg_to_rad(170.0)) == 2, "past the end clamps")
+	check(LayoutEngine.equal_slot(0.0, span, 3, deg_to_rad(-170.0)) == 0, "before the start clamps")
+	check(LayoutEngine.equal_slot(TAU - 0.1, span, 3, 0.1) == 1, "wraps across 0 rad")
+	check(LayoutEngine.equal_slot(1.0, span, 1, 3.0) == 0, "one slot is always 0")
+
+
+## v0.6.1: joining a new parent at a chosen slot.
+func test_insert_index_for() -> void:
+	var root: Node = _scene()
+	var a: Node = root.get_node("A")
+	var b: Node = root.get_node("B")
+	var others: Array[Node] = [root.get_node("A/A1"), root.get_node("A/A2")]
+	var none: Array[Node] = []
+	check(SceneModel.insert_index_for(none, 0) == -1, "no siblings -> stays last")
+	check(SceneModel.insert_index_for(others, -1) == -1, "no slot -> stays last")
+	for slot: int in 3:
+		b.reparent(a, false)
+		var idx: int = SceneModel.insert_index_for(others, slot)
+		if idx >= 0:
+			a.move_child(b, idx)
+		check(b.get_index() == slot, "slot %d -> child %d (got %d)" % [slot, slot, b.get_index()])
+		b.reparent(root, false)
+	root.free()

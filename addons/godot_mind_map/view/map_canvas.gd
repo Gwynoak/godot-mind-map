@@ -29,11 +29,13 @@ signal rotate_preview(index: int, fan_rotation: float)
 signal fan_rotated(index: int, fan_rotation: float)
 ## The collapse/expand button of a node was clicked.
 signal collapse_toggled(index: int)
-## While dragging: the node will be reparented under [param target] on release
-## (-1 = not any more).
-signal reparent_preview(index: int, target: int)
-## Drag released over a reparent target.
-signal node_reparented(index: int, target: int)
+## Reparent mode: the dragged node is in [param target]'s range and would
+## become its child at [param slot] (-1 / -1 = not in any range).
+signal reparent_preview(index: int, target: int, slot: int)
+## Reparent mode: released in [param target]'s range at [param slot].
+signal node_reparented(index: int, target: int, slot: int)
+## R held / released.
+signal reparent_mode_changed(on: bool)
 ## A node was clicked (pressed and released without dragging).
 ## [param additive]: Ctrl or Shift was held.
 signal node_clicked(index: int, additive: bool)
@@ -69,8 +71,9 @@ const PILL_AVOID_SHIFT: float = 0.95
 const SETTLE_RATE: float = 14.0
 ## Close enough to stop animating (world units).
 const SETTLE_EPSILON: float = 0.25
-## How long the dragged node must hover over a target before reparenting arms.
-const REPARENT_DELAY_MS: int = 150
+## Gravity range (reparent mode) = radius * GRAVITY_SCALE + GRAVITY_PAD.
+const GRAVITY_SCALE: float = 2.4
+const GRAVITY_PAD: float = 18.0
 ## Focus pan speed (1/s); a little slower than node settling.
 const PAN_RATE: float = 10.0
 
@@ -114,11 +117,12 @@ var _click_moved: bool = false
 # Selection highlight: index -> 1 (selected) or 2 (selection hidden inside
 # this collapsed node).
 var _selected: Dictionary = {}
-# Reparent while dragging: node under the dragged one (candidate), since when,
-# and the armed target (after REPARENT_DELAY_MS), or -1.
-var _reparent_candidate: int = -1
-var _candidate_since_ms: int = 0
+# Reparent mode (R held): the node whose range the dragged node is in, the
+# slot it would take there, and the last drag position (for mode switches).
+var _reparent_mode: bool = false
 var _reparent_target: int = -1
+var _reparent_slot: int = -1
+var _last_drag_pos := Vector2.ZERO
 # Smooth pan (Focus): target offset while gliding.
 var _pan_target := Vector2.ZERO
 var _pan_animating: bool = false
@@ -141,11 +145,6 @@ static func settle(from: Vector2, to: Vector2, rate: float, delta: float) -> Vec
 
 func _process(delta: float) -> void:
 	var busy: bool = false
-	if _gesture == Gesture.NODE_DRAG and _reparent_candidate >= 0 and _reparent_target < 0:
-		if Time.get_ticks_msec() - _candidate_since_ms >= REPARENT_DELAY_MS:
-			_arm_reparent(_reparent_candidate)
-		else:
-			busy = true
 	if _pan_animating:
 		_offset = settle(_offset, _pan_target, PAN_RATE, delta)
 		if _offset.distance_to(_pan_target) <= 0.5:
@@ -219,6 +218,9 @@ func _start_settle() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and _frame_pending:
 		frame_all()
+	elif what == NOTIFICATION_FOCUS_EXIT:
+		# The R release may never arrive once focus is gone.
+		_set_reparent_mode(false)
 
 
 ## Highlight [param selected]: index -> 1 (selected node) or 2 (a selected
@@ -456,6 +458,9 @@ func _gui_input(event: InputEvent) -> void:
 		if key.pressed and not key.echo and key.keycode == KEY_F:
 			frame_all()
 			accept_event()
+		elif key.keycode == KEY_R and not key.echo:
+			_set_reparent_mode(key.pressed)
+			accept_event()
 		elif key.pressed and key.keycode == KEY_ESCAPE:
 			if _gesture == Gesture.NODE_DRAG or _gesture == Gesture.ROTATE:
 				_cancel_gesture()
@@ -552,33 +557,46 @@ func _start_drag() -> void:
 	_gesture = Gesture.NODE_DRAG
 	_drag_order = -1
 	_drag_start_order = _children[_parents[_press_index]].duplicate()
+	_last_drag_pos = _press_pos
+	# R may have been pressed before the canvas had focus.
+	if not _reparent_mode and Input.is_key_pressed(KEY_R):
+		_reparent_mode = true
+		reparent_mode_changed.emit(true)
 
 
 func _update_drag(screen_pos: Vector2) -> void:
+	_last_drag_pos = screen_pos
 	var i: int = _press_index
 	var p: int = _parents[i]
 	var target: Vector2 = to_world(screen_pos) - _grab_offset
 	var value: Vector2 = LayoutEngine.local_polar(i, _layout, target)
-	value.y = maxf(value.y, _radii[p] + _radii[i] + PARENT_CLEARANCE)
 	var rot: float = _rotation_of(p)
 	value.x = wrapf(value.x - rot, -PI, PI)
+	if _reparent_mode:
+		# Free move: only the dragged branch follows the mouse; siblings stay.
+		_place({i: value}, {}, {i: value.x})
+		_snap_subtree(i)
+		_start_settle()
+		_drag_value = value
+		_update_gravity(i)
+		queue_redraw()
+		return
+	if _reparent_target >= 0:
+		_set_reparent_target(i, -1, -1)
+	value.y = maxf(value.y, _radii[p] + _radii[i] + PARENT_CLEARANCE)
 	var order: int = _drag_start_order.find(i)
 	if _model.can_reorder(i):
 		order = LayoutEngine.zone_index_at(_layout, p, _drag_start_order, rot, to_world(screen_pos))
 	# Siblings re-flow (gliding) into the order the drop would create; the
 	# dragged node and its subtree follow the mouse directly.
-	if _reparent_target >= 0:
-		# Leaving this parent: siblings stay as they were.
-		order = _drag_start_order.find(i)
 	var preview_order: PackedInt32Array = _order_with(i, order)
 	var rel: Dictionary = LayoutEngine.zone_centers(_layout, p, preview_order)
 	rel[i] = value.x
 	_place({i: value}, {}, rel)
 	_snap_subtree(i)
 	_start_settle()
-	_update_reparent_candidate(i)
 	_drag_value = value
-	if order != _drag_order and _reparent_target < 0:
+	if order != _drag_order:
 		_drag_order = order
 		drag_preview.emit(i, order)
 	queue_redraw()
@@ -594,46 +612,102 @@ func _order_with(index: int, slot: int) -> PackedInt32Array:
 	return out
 
 
-## Track which node the dragged node hovers over; arm it after a short delay.
-func _update_reparent_candidate(i: int) -> void:
-	var over: int = _reparent_hit(i)
-	if over == _reparent_candidate:
-		return
-	_reparent_candidate = over
-	_candidate_since_ms = Time.get_ticks_msec()
-	if _reparent_target >= 0:
-		_reparent_target = -1
-		_drag_order = -1   # re-announce the zone preview
-		reparent_preview.emit(i, -1)
-		queue_redraw()
-	if over >= 0:
-		set_process(true)
+# --- Reparent mode (hold R) -----------------------------------------------
+
+## Gravity range of node [param j] (world units): bigger node, bigger range.
+func gravity_radius(j: int) -> float:
+	return _radii[j] * GRAVITY_SCALE + GRAVITY_PAD
 
 
-## Topmost allowed target under the dragged node's centre, or -1.
-func _reparent_hit(i: int) -> int:
+## True when [param j] can receive the dragged node [param i] in reparent
+## mode: any allowed new parent, or its current parent (that's a reorder).
+func _can_receive(i: int, j: int) -> bool:
+	if j == _parents[i]:
+		return _model.can_reorder(i)
+	return _model.can_reparent(i, j)
+
+
+## Find the node whose gravity range holds the dragged node's centre (the one
+## it's deepest into) and the slot its angle picks; announce changes.
+func _update_gravity(i: int) -> void:
 	var at: Vector2 = _positions[i]
-	for j: int in range(_display.size() - 1, -1, -1):
-		if j == i or not _model.can_reparent(i, j):
+	var best: int = -1
+	var best_depth: float = INF
+	for j: int in _display.size():
+		if not _can_receive(i, j):
 			continue
-		if at.distance_to(_display[j]) <= maxf(_radii[j], 8.0 / _zoom):
-			return j
-	return -1
+		var g: float = gravity_radius(j)
+		var depth: float = at.distance_to(_display[j]) / g
+		if depth <= 1.0 and depth < best_depth:
+			best = j
+			best_depth = depth
+	var slot: int = -1
+	if best >= 0:
+		slot = _gravity_slot(best, i, at)
+	if best != _reparent_target or slot != _reparent_slot:
+		_set_reparent_target(i, best, slot)
 
 
-func _arm_reparent(target: int) -> void:
+## Children of [param target] that the dragged node would join (without it).
+func _slot_siblings(target: int, i: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for c: int in _children[target]:
+		if c != i:
+			out.append(c)
+	return out
+
+
+## Slot (0-based) picked by the angle of [param at] around [param target]:
+## the target's fan is split into equal slots, one more than its children.
+func _gravity_slot(target: int, i: int, at: Vector2) -> int:
+	var count: int = _slot_siblings(target, i).size() + 1
+	var angles: PackedFloat32Array = _layout["angles"]
+	var base: float = LayoutEngine.base_angle(target, _parents, angles) + _rotation_of(target)
+	var span: float = LayoutEngine.fan_span(target, _parents)
+	return LayoutEngine.equal_slot(base, span, count, (at - _display[target]).angle())
+
+
+func _set_reparent_target(i: int, target: int, slot: int) -> void:
 	_reparent_target = target
-	_drag_order = _drag_start_order.find(_press_index)
-	reparent_preview.emit(_press_index, target)
+	_reparent_slot = slot
+	reparent_preview.emit(i, target, slot)
+	queue_redraw()
+
+
+## R pressed/released: switch modes, even in the middle of a drag.
+func _set_reparent_mode(on: bool) -> void:
+	if on == _reparent_mode:
+		return
+	_reparent_mode = on
+	if _gesture == Gesture.NODE_DRAG:
+		_drag_order = -1
+		if not on and _reparent_target >= 0:
+			_set_reparent_target(_press_index, -1, -1)
+		_update_drag(_last_drag_pos)
+	reparent_mode_changed.emit(on)
 	queue_redraw()
 
 
 func _finish_drag() -> void:
 	var i: int = _press_index
-	if _reparent_target >= 0:
+	if _reparent_mode:
 		var target: int = _reparent_target
+		var slot: int = _reparent_slot
+		if target < 0:
+			# Released outside every range: nothing changes, it glides back.
+			_cancel_gesture()
+			return
+		if target == _parents[i]:
+			# Its own parent: a plain reorder into the chosen slot.
+			var keep: Vector2 = _drag_value
+			keep.y = maxf(keep.y, _radii[target] + _radii[i] + PARENT_CLEARANCE)
+			var c: Dictionary = LayoutEngine.zone_centers(_layout, target, _order_with(i, slot))
+			keep.x = float(c.get(i, keep.x))
+			_end_gesture()
+			node_dropped.emit(i, keep, slot)
+			return
 		_end_gesture()
-		node_reparented.emit(i, target)
+		node_reparented.emit(i, target, slot)
 		return
 	var value: Vector2 = _drag_value
 	var order: int = _drag_order
@@ -679,8 +753,8 @@ func _cancel_gesture() -> void:
 
 
 func _end_gesture() -> void:
-	_reparent_candidate = -1
 	_reparent_target = -1
+	_reparent_slot = -1
 	_gesture = Gesture.NONE
 	_press_index = -1
 	_drag_order = -1
@@ -716,7 +790,9 @@ func _draw() -> void:
 	var n: int = _positions.size()
 	var view := Rect2(Vector2.ZERO, size)
 
-	if _gesture == Gesture.NODE_DRAG and _reparent_target < 0:
+	if _reparent_mode:
+		_draw_gravity_ranges()
+	elif _gesture == Gesture.NODE_DRAG:
 		_draw_zones(_parents[_press_index], _drag_start_order, _drag_order)
 	elif _gesture == Gesture.ROTATE:
 		_draw_zones(_press_index, _children[_press_index], -1)
@@ -731,8 +807,8 @@ func _draw() -> void:
 			continue
 		var width: float = maxf(1.0, _radii[i] * 0.12 * _zoom)
 		var link: Color = _style.link_color
-		if _reparent_target >= 0 and i == _press_index:
-			link.a *= 0.25   # this link is about to go
+		if _reparent_mode and _gesture == Gesture.NODE_DRAG and i == _press_index:
+			link.a *= 0.25   # this link may be about to go
 		draw_line(a, b, link, width, true)
 
 	# Nodes.
@@ -781,7 +857,8 @@ func _draw() -> void:
 		_draw_label(node, center, i)
 
 	_draw_link_numbers(view)
-	if _gesture == Gesture.NODE_DRAG and _reparent_target >= 0:
+	if _reparent_mode and _gesture == Gesture.NODE_DRAG and _reparent_target >= 0:
+		_draw_slot_ring(_reparent_target, _press_index, _reparent_slot)
 		_draw_reparent_preview(_reparent_target, _press_index)
 
 	if _gesture != Gesture.NODE_DRAG and _has_fan(_handle_owner):
@@ -873,6 +950,64 @@ func _draw_wedge(center: Vector2, inner: float, outer: float, a0: float, a1: flo
 	for s: int in range(steps, -1, -1):
 		pts.append(center + Vector2.from_angle(lerpf(a0, a1, float(s) / float(steps))) * inner)
 	draw_colored_polygon(pts, col)
+
+
+## Reparent mode: a faint dashed gravity circle round every node the dragged
+## node could join (every node when nothing is being dragged); the active one
+## is brighter.
+func _draw_gravity_ranges() -> void:
+	var dragging: bool = _gesture == Gesture.NODE_DRAG
+	var view := Rect2(Vector2.ZERO, size)
+	for j: int in _display.size():
+		if dragging and not _can_receive(_press_index, j):
+			continue
+		var c: Vector2 = to_screen(_display[j])
+		var g: float = gravity_radius(j) * _zoom
+		if not view.grow(g).has_point(c):
+			continue
+		var col: Color = _style.hover_outline
+		col.a = 0.18
+		var w: float = 1.0
+		if dragging and j == _reparent_target:
+			col.a = 0.7
+			w = 2.0
+		_draw_dashed_circle(c, g, col, w)
+
+
+func _draw_dashed_circle(center: Vector2, radius: float, col: Color, width: float) -> void:
+	var dashes: int = clampi(int(radius * TAU / 14.0), 12, 96)
+	var step: float = TAU / float(dashes)
+	for k: int in dashes:
+		var a0: float = float(k) * step
+		draw_arc(center, radius, a0, a0 + step * 0.55, 4, col, width, true)
+
+
+## Reparent mode: the target's fan split into equal numbered slots (one more
+## than its children); [param slot] is where the drop would land.
+func _draw_slot_ring(target: int, dragged: int, slot: int) -> void:
+	var count: int = _slot_siblings(target, dragged).size() + 1
+	var angles: PackedFloat32Array = _layout["angles"]
+	var base: float = LayoutEngine.base_angle(target, _parents, angles) + _rotation_of(target)
+	var span: float = LayoutEngine.fan_span(target, _parents)
+	var center: Vector2 = to_screen(_display[target])
+	var inner: float = _radii[target] * _zoom * 1.15
+	var outer: float = gravity_radius(target) * _zoom
+	var width: float = span / float(count)
+	for k: int in count:
+		var a0: float = base - span * 0.5 + width * float(k)
+		var a1: float = a0 + width
+		var col: Color = _style.link_color
+		col.a = 0.10 if k % 2 == 0 else 0.18
+		if k == slot:
+			col = _style.root_outline
+			col.a = 0.35
+		_draw_wedge(center, inner, outer, a0, a1, col)
+		if _style.font != null:
+			var font_size: int = clampi(int(14.0 * clampf(_zoom, 0.6, 1.6)), 9, 22)
+			var mid_a: float = (a0 + a1) * 0.5
+			var at: Vector2 = center + Vector2.from_angle(mid_a) * (inner + float(font_size) * 1.1)
+			draw_string(_style.font, at + Vector2(-20.0, float(font_size) * 0.35), str(k + 1),
+					HORIZONTAL_ALIGNMENT_CENTER, 40.0, font_size, _style.label_color)
 
 
 ## Drop-target aura and a dashed "ghost chain" from it to the dragged node.

@@ -224,6 +224,17 @@ static func godot_index_for(node: Node, others: Array[Node], slot: int) -> int:
 	return last if current < last else last + 1
 
 
+## Godot child index for a node joining a new parent at [param slot] among
+## [param others] (the new parent's shown children, in order). Valid right
+## after the node was appended as the last child; -1 = leave it last.
+static func insert_index_for(others: Array[Node], slot: int) -> int:
+	if others.is_empty() or slot < 0:
+		return -1
+	if slot < others.size():
+		return others[slot].get_index()
+	return others[others.size() - 1].get_index() + 1
+
+
 func _add(node: Node) -> int:
 	var idx: int = nodes.size()
 	nodes.append(node)
