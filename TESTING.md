@@ -10,11 +10,24 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36 tests).
 
 ---
 
-## v0.3: collapse / expand (current)
+## v0.3.1: collapse look polish (current)
+
+Setup: `samples/small.tscn`, Mind Map tab.
+
+1. **Tests:** 36 tests, 36 passed.
+2. **No stacked disc:** collapse `Enemies`. There's no second disc behind it any more; instead a soft accent halo ring sits just outside its circle.
+3. **Pill on top:** the "+2" pill sits straight above `Enemies`, clear of its name label underneath.
+4. **Hover "−" on top too:** hover `Player`: the "−" pill appears above it.
+5. **Clear of the "1" handle:** hover `Enemies` (expanded) and turn its fan with the "1" handle until the handle points straight up. The "−" pill moves to the top-right instead of sitting on the handle.
+6. **Zoomed out:** the halo still marks collapsed nodes when the pill is too small to show.
+
+---
+
+## v0.3: collapse / expand
 
 New: a collapse button on every node with children, "+N" pills on collapsed nodes, and *Expand All* / *Collapse All* in the toolbar.
 Setup: `samples/small.tscn`, Mind Map tab.

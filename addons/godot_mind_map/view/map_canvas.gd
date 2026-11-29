@@ -52,6 +52,9 @@ const HANDLE_KEEP_PX: float = 40.0
 const ZONE_ARC_STEP: float = 0.08
 const COLLAPSE_RADIUS_PX: float = 9.0
 const COLLAPSE_GAP_PX: float = 12.0
+## If the "1" handle is within this angle of straight up, the pill shifts.
+const PILL_AVOID_ANGLE: float = 0.55
+const PILL_AVOID_SHIFT: float = 0.95
 ## Settling speed (1/s): higher = faster. ~14 settles in about a quarter second.
 const SETTLE_RATE: float = 14.0
 ## Close enough to stop animating (world units).
@@ -286,14 +289,20 @@ func _has_button(index: int) -> bool:
 	return index > 0 and _model != null and index < _model.size() and _model.has_any_children(index)
 
 
-## Screen position of the collapse/expand button: the end of the node's fan
-## (opposite the "1" handle). For the root's children fan this is the far side.
+## Screen position of the collapse/expand pill: straight above the node, so
+## it never covers the name label underneath. If the node's "1" handle points
+## up too, the pill moves to the top-right to stay clear of it.
 func _button_screen_pos(index: int) -> Vector2:
-	var angles: PackedFloat32Array = _layout["angles"]
-	var base: float = LayoutEngine.base_angle(index, _parents, angles) + _rotation_of(index)
-	var end: float = base + LayoutEngine.fan_span(index, _parents) * 0.5
+	var up: float = -PI * 0.5
+	var at_angle: float = up
+	if _has_fan(index):
+		var angles: PackedFloat32Array = _layout["angles"]
+		var base: float = LayoutEngine.base_angle(index, _parents, angles) + _rotation_of(index)
+		var handle: float = base - LayoutEngine.fan_span(index, _parents) * 0.5
+		if absf(wrapf(handle - up, -PI, PI)) < PILL_AVOID_ANGLE:
+			at_angle = up + PILL_AVOID_SHIFT
 	var r: float = _radii[index] * _zoom + COLLAPSE_GAP_PX
-	return to_screen(_display[index]) + Vector2.from_angle(end) * r
+	return to_screen(_display[index]) + Vector2.from_angle(at_angle) * r
 
 
 ## Node whose collapse button is under [param pos], or -1. Collapsed nodes
@@ -590,10 +599,11 @@ func _draw() -> void:
 		if emphasised:
 			outline = _style.hover_outline
 		if _model.is_collapsed[i] == 1 and r >= 3.0:
-			# Folded look: a second disc peeking out behind.
-			var behind: Vector2 = center + Vector2(r * 0.22, r * 0.22)
-			draw_circle(behind, r, _style.node_fill.darkened(0.25), true, -1.0, true)
-			draw_arc(behind, r, 0.0, TAU, clampi(int(r * 0.8), 12, 64), _style.node_outline, maxf(1.0, r * 0.06), true)
+			# Collapsed: a soft accent halo just outside the disc.
+			var halo: Color = _style.root_outline
+			halo.a = 0.35
+			draw_arc(center, r + maxf(3.0, r * 0.14), 0.0, TAU, clampi(int(r * 0.8), 16, 64), halo,
+					maxf(3.0, r * 0.12), true)
 		draw_circle(center, maxf(r, 1.5), _style.node_fill, true, -1.0, true)
 		if r >= 3.0:
 			var segments: int = clampi(int(r * 0.8), 12, 64)
