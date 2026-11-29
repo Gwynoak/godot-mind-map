@@ -41,6 +41,11 @@ signal reparent_mode_changed(on: bool)
 signal node_clicked(index: int, additive: bool)
 ## Empty space was clicked (not dragged).
 signal empty_clicked
+## Right-click on the map: [param index] = node under the mouse, or -1.
+signal context_requested(index: int, screen_pos: Vector2)
+## An edit shortcut on the map: "delete" (Delete), "rename" (F2) or
+## "duplicate" (Ctrl+D).
+signal shortcut_pressed(action: String)
 
 const SceneModel := preload("../core/scene_model.gd")
 const LayoutEngine := preload("../core/layout_engine.gd")
@@ -439,6 +444,11 @@ func _gui_input(event: InputEvent) -> void:
 			else:
 				_on_left_release()
 			accept_event()
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mb.pressed and _gesture == Gesture.NONE and _model != null:
+				grab_focus()
+				context_requested.emit(hit_test(mb.position), mb.position)
+			accept_event()
 		elif mb.button_index == MOUSE_BUTTON_MIDDLE:
 			if mb.pressed:
 				grab_focus()
@@ -476,6 +486,9 @@ func _gui_input(event: InputEvent) -> void:
 		elif key.keycode == KEY_R and not key.echo:
 			_set_reparent_mode(key.pressed)
 			accept_event()
+		elif key.pressed and not key.echo and _gesture == Gesture.NONE and _edit_shortcut(key) != "":
+			shortcut_pressed.emit(_edit_shortcut(key))
+			accept_event()
 		elif key.pressed and key.keycode == KEY_ESCAPE:
 			if _gesture == Gesture.NODE_DRAG or _gesture == Gesture.ROTATE:
 				_cancel_gesture()
@@ -503,6 +516,23 @@ func _missed_release(mm: InputEventMouseMotion) -> bool:
 				_end_gesture()
 				return true
 	return false
+
+
+func _edit_shortcut(key: InputEventKey) -> String:
+	if key.keycode == KEY_DELETE:
+		return "delete"
+	if key.keycode == KEY_F2:
+		return "rename"
+	if key.keycode == KEY_D and key.is_command_or_control_pressed():
+		return "duplicate"
+	return ""
+
+
+## Screen point just under node [param index] (where its label starts).
+func label_anchor(index: int) -> Vector2:
+	if index < 0 or index >= _display.size():
+		return size * 0.5
+	return to_screen(_display[index]) + Vector2(0.0, _radii[index] * _zoom + 2.0)
 
 
 func _on_left_press(pos: Vector2) -> void:

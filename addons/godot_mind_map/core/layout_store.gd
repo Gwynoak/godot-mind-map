@@ -185,3 +185,51 @@ func move_scene(old_key: String, new_key: String) -> void:
 func forget_scene(scene_key: String) -> void:
 	for d: Dictionary in [_scenes, _rotations, _collapse, _loaded]:
 		d.erase(scene_key)
+
+
+
+## Everything stored for [param path] and the nodes under it, keyed by the
+## part after [param path] ("" = the node itself, "/Child" = below it):
+## { "overrides": {...}, "rotations": {...}, "collapse": {...} }.
+func branch_data(scene_key: String, path: String) -> Dictionary:
+	var out: Dictionary = {}
+	for pair: Array in [["overrides", _scenes], ["rotations", _rotations], ["collapse", _collapse]]:
+		var part: Dictionary = {}
+		var data: Dictionary = (pair[1] as Dictionary).get(scene_key, {})
+		for k: Variant in data:
+			var key: String = str(k)
+			if key == path or key.begins_with(path + "/"):
+				part[key.substr(path.length())] = data[k]
+		out[pair[0]] = part
+	return out
+
+
+## Remove everything stored for [param path] and the nodes under it.
+func remove_branch(scene_key: String, path: String) -> void:
+	var removed: bool = false
+	for store_dict: Dictionary in [_scenes, _rotations, _collapse]:
+		var data: Dictionary = store_dict.get(scene_key, {})
+		for k: Variant in data.keys():
+			var key: String = str(k)
+			if key == path or key.begins_with(path + "/"):
+				data.erase(k)
+				removed = true
+	if removed:
+		changed.emit()
+
+
+## Store [param data] (from branch_data) under [param path].
+func put_branch(scene_key: String, path: String, data: Dictionary) -> void:
+	var put: bool = false
+	for pair: Array in [["overrides", _scenes], ["rotations", _rotations], ["collapse", _collapse]]:
+		var part: Dictionary = data.get(pair[0], {})
+		if part.is_empty():
+			continue
+		var store_dict: Dictionary = pair[1]
+		var target: Dictionary = store_dict.get(scene_key, {})
+		for suffix: Variant in part:
+			target[path + str(suffix)] = part[suffix]
+			put = true
+		store_dict[scene_key] = target
+	if put:
+		changed.emit()

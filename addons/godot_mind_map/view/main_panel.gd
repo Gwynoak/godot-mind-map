@@ -32,6 +32,16 @@ var _selected_nodes: Array[Node] = []
 var _marks: Dictionary = {}
 var _store: LayoutStore = null
 var _commands: EditCommands = null
+## Right-click menu, the node it was opened on, and the parent waiting for a
+## Create Node / Quick Open choice.
+var _menu: PopupMenu
+var _menu_node: Node = null
+var _pending_parent: Node = null
+## Inline rename box and the node being renamed.
+var _rename_edit: LineEdit
+var _rename_node: Node = null
+
+enum MenuId { ADD_CHILD, INSTANTIATE, RENAME, DUPLICATE, DELETE }
 
 
 func _init() -> void:
@@ -98,6 +108,19 @@ func _init() -> void:
 	_canvas.node_reparented.connect(_on_node_reparented)
 	_canvas.reparent_mode_changed.connect(_on_reparent_mode_changed)
 	_canvas.empty_clicked.connect(_on_empty_clicked)
+	_canvas.context_requested.connect(_on_context_requested)
+	_canvas.shortcut_pressed.connect(_on_shortcut_pressed)
+	_menu = PopupMenu.new()
+	_menu.id_pressed.connect(_on_menu_id)
+	add_child(_menu)
+	_rename_edit = LineEdit.new()
+	_rename_edit.visible = false
+	_rename_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rename_edit.custom_minimum_size = Vector2(180.0, 0.0)
+	_rename_edit.text_submitted.connect(_on_rename_submitted)
+	_rename_edit.focus_exited.connect(_on_rename_focus_exited)
+	_rename_edit.gui_input.connect(_on_rename_input)
+	_canvas.add_child(_rename_edit)
 	add_child(_canvas)
 
 
@@ -117,6 +140,8 @@ func show_model(full: SceneModel, scene_key: String) -> void:
 	if scene_key != _scene_key and _scene_key != "":
 		_views[_scene_key] = _canvas.get_view()
 	var is_new_scene: bool = scene_key != _scene_key
+	if _rename_edit.visible and (is_new_scene or not is_instance_valid(_rename_node)):
+		_finish_rename(false)
 	_scene_key = scene_key
 	_full = full
 	var model := SceneModel.new()
@@ -189,8 +214,235 @@ func _update_status(hovered: int) -> void:
 				_model.root.name, _model.size(), _mode_hint()]
 
 
+# --- Right-click menu and edit shortcuts (v0.6.3) -------------------------
+
+func _on_context_requested(index: int, screen_pos: Vector2) -> void:
+	if _model == null or _commands == null:
+		return
+	var at: int = index if index >= 0 else 0
+	var item: Variant = _model.nodes[at]
+	if not is_instance_valid(item):
+		return
+	var node: Node = item
+	# Like the Scene dock: right-clicking outside the selection selects it.
+	if index >= 0 and not _selected_nodes.has(node):
+		select_requested.emit(node, false)
+	_menu_node = node
+	var picked: Array[Node] = _action_nodes(node)
+	var many: bool = picked.size() > 1
+	_menu.clear()
+	_menu.add_item("Add Child Node…", MenuId.ADD_CHILD)
+	_menu.add_item("Instantiate Child Scene…", MenuId.INSTANTIATE)
+	_menu.add_separator()
+	_menu.add_item("Rename", MenuId.RENAME, KEY_F2)
+	_menu.add_item("Duplicate %d Nodes" % picked.size() if many else "Duplicate", MenuId.DUPLICATE,
+			(KEY_MASK_CMD_OR_CTRL | KEY_D) as Key)
+	_menu.add_item("Delete %d Nodes" % picked.size() if many else "Delete", MenuId.DELETE, KEY_DELETE)
+	var can_add: bool = _model.can_add_child(at)
+	_menu.set_item_disabled(_menu.get_item_index(MenuId.ADD_CHILD), not can_add)
+	_menu.set_item_disabled(_menu.get_item_index(MenuId.INSTANTIATE), not can_add)
+	_menu.set_item_disabled(_menu.get_item_index(MenuId.RENAME), not _model.can_rename(at))
+	_menu.set_item_disabled(_menu.get_item_index(MenuId.DUPLICATE), picked.is_empty())
+	_menu.set_item_disabled(_menu.get_item_index(MenuId.DELETE), picked.is_empty())
+	_menu.reset_size()
+	_menu.position = Vector2i(_canvas.get_screen_position() + screen_pos)
+	_menu.popup()
+
+
+## Nodes a Duplicate/Delete on [param node] applies to: the whole editable
+## selection when [param node] is part of it, else just [param node].
+func _action_nodes(node: Node) -> Array[Node]:
+	var picked: Array[Node] = [node]
+	if _selected_nodes.has(node):
+		picked = _selected_nodes.duplicate()
+	return SceneModel.editable_top_level(_model.root, picked)
+
+
+func _on_menu_id(id: int) -> void:
+	if _model == null or not is_instance_valid(_menu_node):
+		return
+	var target: Node = _menu_node
+	match id:
+		MenuId.ADD_CHILD:
+			_add_child_to(target)
+		MenuId.INSTANTIATE:
+			_instantiate_under(target)
+		MenuId.RENAME:
+			_begin_rename(target)
+		MenuId.DUPLICATE:
+			_duplicate(_action_nodes(target))
+		MenuId.DELETE:
+			_delete(_action_nodes(target))
+
+
+## Delete / F2 / Ctrl+D on the map act on the editor selection.
+func _on_shortcut_pressed(action: String) -> void:
+	if _model == null or _commands == null:
+		return
+	var picked: Array[Node] = SceneModel.editable_top_level(_model.root, _selected_nodes)
+	match action:
+		"delete":
+			_delete(picked)
+		"duplicate":
+			_duplicate(picked)
+		"rename":
+			if _selected_nodes.size() == 1 and is_instance_valid(_selected_nodes[0]):
+				_begin_rename(_selected_nodes[0])
+
+
+func _in_scene(node: Node) -> bool:
+	return _model != null and is_instance_valid(node) and node.is_inside_tree() \
+			and (node == _model.root or _model.root.is_ancestor_of(node))
+
+
+func _add_child_to(parent: Node) -> void:
+	_pending_parent = parent
+	EditorInterface.popup_create_dialog(_on_create_type_chosen, &"Node", "",
+			"Add Child Node to %s" % parent.name)
+
+
+func _on_create_type_chosen(type_name: String) -> void:
+	var pending: Variant = _pending_parent
+	_pending_parent = null
+	if not is_instance_valid(pending):
+		return
+	var parent: Node = pending
+	if type_name == "" or not _in_scene(parent):
+		return
+	var node: Node = _new_node_of(type_name)
+	if node == null:
+		_status.text = "Can't create a node of type %s" % type_name
+		return
+	node.name = SceneModel.unique_child_name(parent, String(node.name).validate_node_name())
+	_commands.add_node(_model.root, parent, node, "Add")
+	select_requested.emit(node, false)
+
+
+## A new node for a Create Node choice: an engine class name, or the path of
+## a script (its global class name, else its base type, names the node).
+static func _new_node_of(type_name: String) -> Node:
+	if ClassDB.class_exists(type_name):
+		if not ClassDB.can_instantiate(type_name) or not ClassDB.is_parent_class(type_name, &"Node"):
+			return null
+		var made: Object = ClassDB.instantiate(type_name)
+		var engine_node: Node = made as Node
+		if engine_node != null:
+			engine_node.name = type_name
+		return engine_node
+	if not ResourceLoader.exists(type_name):
+		return null
+	var script: Script = load(type_name) as Script
+	if script == null:
+		return null
+	var base: StringName = script.get_instance_base_type()
+	if not ClassDB.can_instantiate(base) or not ClassDB.is_parent_class(base, &"Node"):
+		return null
+	var node: Node = ClassDB.instantiate(base) as Node
+	node.set_script(script)
+	var global_name: String = String(script.get_global_name())
+	node.name = global_name if global_name != "" else String(base)
+	return node
+
+
+func _instantiate_under(parent: Node) -> void:
+	_pending_parent = parent
+	EditorInterface.popup_quick_open(_on_scene_chosen, [&"PackedScene"])
+
+
+func _on_scene_chosen(path: String) -> void:
+	var pending: Variant = _pending_parent
+	_pending_parent = null
+	if not is_instance_valid(pending):
+		return
+	var parent: Node = pending
+	if path == "" or not _in_scene(parent):
+		return
+	if SceneModel.would_cycle(path, _model.root.scene_file_path):
+		_status.text = "Can't instantiate %s here: the scene would contain itself" % path.get_file()
+		return
+	var packed: PackedScene = load(path) as PackedScene
+	if packed == null:
+		_status.text = "Can't load %s" % path
+		return
+	var node: Node = packed.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	if node == null:
+		_status.text = "Can't instantiate %s" % path
+		return
+	node.scene_file_path = path
+	node.name = SceneModel.unique_child_name(parent, String(node.name))
+	_commands.add_node(_model.root, parent, node, "Instantiate")
+	select_requested.emit(node, false)
+
+
+func _duplicate(picked: Array[Node]) -> void:
+	if picked.is_empty():
+		return
+	var copies: Array[Node] = _commands.duplicate_nodes(_model.root, _scene_key, picked)
+	for k: int in copies.size():
+		select_requested.emit(copies[k], k > 0)
+
+
+func _delete(picked: Array[Node]) -> void:
+	if picked.is_empty():
+		return
+	_commands.delete_nodes(_model.root, _scene_key, picked)
+
+
+# Inline rename -------------------------------------------------------------
+
+func _begin_rename(node: Node) -> void:
+	var index: int = _model.index_of(node)
+	if index < 0 or not _model.can_rename(index):
+		_status.text = "Expand its parent to rename %s here (or use the Scene dock)" % node.name
+		return
+	_rename_node = node
+	_rename_edit.text = String(node.name)
+	_rename_edit.reset_size()
+	var anchor: Vector2 = _canvas.label_anchor(index)
+	_rename_edit.position = anchor - Vector2(_rename_edit.size.x * 0.5, 0.0)
+	_rename_edit.visible = true
+	_rename_edit.grab_focus()
+	_rename_edit.select_all()
+
+
+func _on_rename_submitted(_text: String) -> void:
+	_finish_rename(true)
+
+
+func _on_rename_focus_exited() -> void:
+	_finish_rename(true)
+
+
+func _on_rename_input(event: InputEvent) -> void:
+	var key: InputEventKey = event as InputEventKey
+	if key != null and key.pressed and key.keycode == KEY_ESCAPE:
+		_finish_rename(false)
+		_rename_edit.accept_event()
+
+
+func _finish_rename(commit: bool) -> void:
+	var item: Variant = _rename_node
+	_rename_node = null
+	if not _rename_edit.visible:
+		return
+	_rename_edit.visible = false
+	_canvas.grab_focus()
+	if not commit or not is_instance_valid(item):
+		return
+	var node: Node = item
+	if not _in_scene(node):
+		return
+	var wanted: String = _rename_edit.text.strip_edges().validate_node_name()
+	if wanted == "" or wanted == String(node.name):
+		return
+	var final_name: String = wanted
+	if node != _model.root:
+		final_name = SceneModel.unique_child_name(node.get_parent(), wanted, node)
+	_commands.rename_node(_model.root, node, final_name)
+
+
 func _mode_hint() -> String:
-	return "drag a child into a numbered zone to reorder, hold R while dragging to reparent, drag the 1 on a parent to turn its fan"
+	return "drag a child into a numbered zone to reorder, hold R while dragging to reparent, right-click to add/rename/duplicate/delete"
 
 
 func _on_hovered_changed(index: int) -> void:

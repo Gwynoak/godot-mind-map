@@ -177,10 +177,13 @@ func can_reparent(index: int, target: int) -> bool:
 
 
 ## A child name for [param base] that's free under [param parent] (ignoring
-## [param moving], which is about to arrive). Follows Godot's "Name2" style.
-static func unique_child_name(parent: Node, base: String, moving: Node = null) -> String:
+## [param moving], which is about to arrive, and avoiding names in
+## [param reserved], already promised to other new nodes). Follows Godot's
+## "Name2" style.
+static func unique_child_name(parent: Node, base: String, moving: Node = null,
+		reserved: Dictionary = {}) -> String:
 	var existing: Node = parent.get_node_or_null(NodePath(base))
-	if existing == null or existing == moving:
+	if (existing == null or existing == moving) and not reserved.has(base):
 		return base
 	var stem: String = base
 	var n: int = 2
@@ -190,9 +193,75 @@ static func unique_child_name(parent: Node, base: String, moving: Node = null) -
 	if digits > 0 and digits < stem.length():
 		n = int(stem.substr(stem.length() - digits)) + 1
 		stem = stem.substr(0, stem.length() - digits)
-	while parent.get_node_or_null(NodePath(stem + str(n))) != null:
+	while parent.get_node_or_null(NodePath(stem + str(n))) != null or reserved.has(stem + str(n)):
 		n += 1
 	return stem + str(n)
+
+
+## True when new nodes may be added under the node at [param index]: the root
+## or anything owned by the edited scene (instance roots included, not their
+## insides).
+func can_add_child(index: int) -> bool:
+	if index < 0 or index >= nodes.size() or not is_instance_valid(nodes[index]):
+		return false
+	return index == 0 or nodes[index].owner == root
+
+
+## True when the node at [param index] can be renamed (the root too).
+func can_rename(index: int) -> bool:
+	return can_add_child(index)
+
+
+## The nodes of [param picked] that may be duplicated or deleted (owned by
+## [param scene_root], not the root itself), minus any whose ancestor is also
+## picked, in tree order.
+static func editable_top_level(scene_root: Node, picked: Array[Node]) -> Array[Node]:
+	var live: Array[Node] = []
+	for v: Variant in picked:
+		if is_instance_valid(v):
+			live.append(v as Node)
+	var keep: Array[Node] = []
+	for n: Node in live:
+		if n == scene_root or n.owner != scene_root or keep.has(n):
+			continue
+		var covered: bool = false
+		for other: Node in live:
+			if other != n and other != scene_root and other.is_ancestor_of(n):
+				covered = true
+				break
+		if not covered:
+			keep.append(n)
+	keep.sort_custom(func(a: Node, b: Node) -> bool: return b.is_greater_than(a))
+	return keep
+
+
+## The file path in one ResourceLoader.get_dependencies() entry
+## ("uid://…::Type::res://path" or a plain path).
+static func dependency_path(entry: String) -> String:
+	var at: int = entry.rfind("::")
+	return entry.substr(at + 2) if at >= 0 else entry
+
+
+## True when instancing [param scene_path] into the scene at
+## [param edited_path] would make the scene contain itself.
+static func would_cycle(scene_path: String, edited_path: String) -> bool:
+	if edited_path == "":
+		return false
+	var seen: Dictionary = {}
+	var todo: PackedStringArray = [scene_path]
+	while not todo.is_empty():
+		var p: String = todo[todo.size() - 1]
+		todo.remove_at(todo.size() - 1)
+		if p == edited_path:
+			return true
+		if seen.has(p) or seen.size() > 512:
+			continue
+		seen[p] = true
+		if not (p.get_extension() in ["tscn", "scn"]):
+			continue
+		for e: String in ResourceLoader.get_dependencies(p):
+			todo.append(dependency_path(e))
+	return false
 
 
 ## Path of [param node] relative to the root, used as a stable key ("." = root).

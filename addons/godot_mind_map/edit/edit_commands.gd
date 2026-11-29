@@ -82,3 +82,119 @@ func reset_layout(scene_root: Node, scene_key: String) -> void:
 	_undo.add_undo_method(_store, "set_scene", scene_key, old)
 	_undo.add_undo_method(_store, "set_rotations", scene_key, old_rot)
 	_undo.commit_action()
+
+
+# --- Structure: add, rename, duplicate, delete (v0.6.3) -------------------
+
+## Layout key of [param node] ("." = the root), as SceneModel.path_key.
+static func key_of(scene_root: Node, node: Node) -> String:
+	return "." if node == scene_root else String(scene_root.get_path_to(node))
+
+
+## Add [param node] (new, not in the tree, already named) as the last child of
+## [param parent], owned by the edited scene. [param verb] names the action.
+func add_node(scene_root: Node, parent: Node, node: Node, verb: String) -> void:
+	_undo.create_action("Mind Map: %s %s" % [verb, node.name], UndoRedo.MERGE_DISABLE, scene_root)
+	_undo.add_do_method(parent, "add_child", node, true)
+	_undo.add_do_method(node, "set_owner", scene_root)
+	_undo.add_do_reference(node)
+	_undo.add_undo_method(parent, "remove_child", node)
+	_undo.commit_action()
+
+
+## Rename [param node] to [param new_name] (already valid and free). The
+## layout follows through the plugin's path remapping.
+func rename_node(scene_root: Node, node: Node, new_name: String) -> void:
+	var old_name: String = String(node.name)
+	if new_name == old_name:
+		return
+	_undo.create_action("Mind Map: Rename %s to %s" % [old_name, new_name], UndoRedo.MERGE_DISABLE, scene_root)
+	_undo.add_do_property(node, "name", new_name)
+	_undo.add_undo_property(node, "name", old_name)
+	_undo.commit_action()
+
+
+## Duplicate each of [param originals] (owned, top-level, in tree order) next
+## to itself; copies carry the original branch's layout. Returns the copies.
+func duplicate_nodes(scene_root: Node, scene_key: String, originals: Array[Node]) -> Array[Node]:
+	var copies: Array[Node] = []
+	if originals.is_empty():
+		return copies
+	var label: String = "Mind Map: Duplicate %s" % originals[0].name
+	if originals.size() > 1:
+		label = "Mind Map: Duplicate %d nodes" % originals.size()
+	_undo.create_action(label, UndoRedo.MERGE_DISABLE, scene_root)
+	var reserved: Dictionary = {}   # parent id -> {name: true}
+	# Last first, so earlier insert positions stay valid.
+	for k: int in range(originals.size() - 1, -1, -1):
+		var orig: Node = originals[k]
+		var parent: Node = orig.get_parent()
+		var taken: Dictionary = reserved.get(parent.get_instance_id(), {})
+		var copy: Node = orig.duplicate()
+		copy.name = SceneModel.unique_child_name(parent, String(orig.name), null, taken)
+		taken[String(copy.name)] = true
+		reserved[parent.get_instance_id()] = taken
+		var owned: Array[Node] = owned_pairs(scene_root, orig, copy)
+		var data: Dictionary = _store.branch_data(scene_key, key_of(scene_root, orig))
+		var copy_key: String = key_of(scene_root, parent)
+		copy_key = String(copy.name) if copy_key == "." else copy_key + "/" + String(copy.name)
+		_undo.add_do_method(parent, "add_child", copy, true)
+		_undo.add_do_method(parent, "move_child", copy, orig.get_index() + 1)
+		_undo.add_do_method(copy, "set_owner", scene_root)
+		for d: Node in owned:
+			_undo.add_do_method(d, "set_owner", scene_root)
+		_undo.add_do_method(_store, "put_branch", scene_key, copy_key, data)
+		_undo.add_do_reference(copy)
+		_undo.add_undo_method(_store, "remove_branch", scene_key, copy_key)
+		_undo.add_undo_method(parent, "remove_child", copy)
+		copies.push_front(copy)
+	_undo.commit_action()
+	return copies
+
+
+## Nodes inside [param copy] (not the copy itself) whose counterpart in
+## [param orig] is owned by [param scene_root]: they must be owned by it too.
+static func owned_pairs(scene_root: Node, orig: Node, copy: Node) -> Array[Node]:
+	var out: Array[Node] = []
+	var stack: Array[Node] = [copy]
+	while not stack.is_empty():
+		var d: Node = stack.pop_back()
+		for c: Node in d.get_children(true):
+			stack.append(c)
+		if d == copy:
+			continue
+		var twin: Node = orig.get_node_or_null(copy.get_path_to(d))
+		if twin != null and twin.owner == scene_root:
+			out.append(d)
+	return out
+
+
+## Delete [param doomed] (owned, top-level, in tree order) with their
+## branches and layout; one undo brings everything back in place.
+func delete_nodes(scene_root: Node, scene_key: String, doomed: Array[Node]) -> void:
+	if doomed.is_empty():
+		return
+	var label: String = "Mind Map: Delete %s" % doomed[0].name
+	if doomed.size() > 1:
+		label = "Mind Map: Delete %d nodes" % doomed.size()
+	_undo.create_action(label, UndoRedo.MERGE_DISABLE, scene_root)
+	for n: Node in doomed:
+		var key: String = key_of(scene_root, n)
+		_undo.add_do_method(_store, "remove_branch", scene_key, key)
+		_undo.add_do_method(n.get_parent(), "remove_child", n)
+	# Undo in tree order, so each node goes back to its old index.
+	for n: Node in doomed:
+		var parent: Node = n.get_parent()
+		_undo.add_undo_method(parent, "add_child", n, true)
+		_undo.add_undo_method(parent, "move_child", n, n.get_index())
+		var stack: Array[Node] = [n]
+		while not stack.is_empty():
+			var d: Node = stack.pop_back()
+			if d.owner == scene_root:
+				_undo.add_undo_method(d, "set_owner", scene_root)
+			for c: Node in d.get_children(true):
+				stack.append(c)
+		var key: String = key_of(scene_root, n)
+		_undo.add_undo_method(_store, "put_branch", scene_key, key, _store.branch_data(scene_key, key))
+		_undo.add_undo_reference(n)
+	_undo.commit_action()

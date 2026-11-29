@@ -10,11 +10,33 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61 tests).
 
 ---
 
-## v0.6.2: focus-loss fix + faster reparent mode (current)
+## v0.6.3: right-click menu: add, instantiate, rename, duplicate, delete (current)
+
+Setup: `samples/small.tscn`, Mind Map tab. After each change, check the Scene dock matches and Ctrl+Z / Ctrl+Shift+Z undo/redo it in one step (Edit menu shows "Mind Map: …").
+
+1. **Tests:** 61 tests, 61 passed.
+2. **Menu:** right-click `Player`. It becomes selected (green) and a menu shows *Add Child Node…*, *Instantiate Child Scene…*, *Rename (F2)*, *Duplicate (Ctrl+D)*, *Delete (Del)*.
+3. **Add child:** *Add Child Node…* opens Godot's Create Node dialog. Pick `Marker2D`. It appears as `Player`'s last child, grows out into the last zone, and is selected. Add another: it's named `Marker2D2`.
+4. **Add a script class:** if the project has a `class_name` script extending a Node type, pick it in the dialog: the node gets that script and is named after the class. (Skip if none.)
+5. **Empty space:** right-click empty map space: *Add Child Node…* adds under the root (`Level`); Rename/Duplicate/Delete are greyed out or act on the root only where allowed (Rename works, Duplicate/Delete greyed).
+6. **Instantiate:** *Instantiate Child Scene…* on `UI` opens Quick Open for scenes. Pick `samples/mixed.tscn`. It appears under `UI` as an instance (instance badge). Try instantiating `small.tscn` into itself: the toolbar refuses ("the scene would contain itself") and nothing changes.
+7. **Rename inline:** select `Camera`, press F2 (or menu *Rename*). A box opens under the node with the name selected. Type `MainCamera`, Enter: renamed in the Scene dock. Esc cancels; clicking elsewhere commits. Rename `Enemy1/Sprite` to `Sprite` again → nothing happens; renaming `Enemy2` to `Enemy1` becomes `Enemy3` (unique).
+8. **Rename keeps layout:** move a node further out, rename it: its distance stays.
+9. **Duplicate:** select `Enemy1`, Ctrl+D. `Enemy3` (or the next free name) appears right after it with its `Sprite`, both owned by the scene (they save with it), and is selected. Its distance/collapse match the original.
+10. **Multi:** Ctrl+click `Score` and `Pause`, right-click one of them: the menu says *Duplicate 2 Nodes* / *Delete 2 Nodes*. Duplicate: both copied next to their originals in one undo step.
+11. **Delete:** select `Enemies`, press Delete. The whole branch goes. Ctrl+Z brings it back in the same place in the order, with its layout (distances, collapse) and still owned (save, reopen: it's there).
+12. **Delete multi:** select `Sprite` (under Player) and `Player`, Delete: only `Player` is deleted (its child goes with it); one undo restores both.
+13. **Not allowed:** right-click a node inside an editable instance (e.g. in `mixed.tscn`'s insides): add/rename/duplicate/delete are greyed out. The root can't be duplicated or deleted.
+14. **Shortcuts only on the map:** with the map focused Delete/F2/Ctrl+D act on the selection; clicking in the Scene dock and pressing Delete still uses Godot's own (with its confirmation).
+15. **Save:** save the scene and reload it (Scene → Reload Saved Scene): added, renamed, duplicated and deleted nodes are as you left them; the sidecar has no entries for deleted nodes.
+
+---
+
+## v0.6.2: focus-loss fix + faster reparent mode
 
 Fixes v0.6.1 item 15 and the lag in big scenes. v0.6.1 items 2–14 still apply.
 
