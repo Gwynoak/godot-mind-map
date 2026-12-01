@@ -520,6 +520,10 @@ func _gui_input(event: InputEvent) -> void:
 			if _gesture == Gesture.NODE_DRAG or _gesture == Gesture.ROTATE:
 				_cancel_gesture()
 				accept_event()
+			elif _gesture == Gesture.CONNECT:
+				_end_gesture()
+				queue_redraw()
+				accept_event()
 
 
 ## Safety net for releases lost elsewhere (focus changes the notifications

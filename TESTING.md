@@ -31,7 +31,7 @@ Setup: `samples/small.tscn`, Mind Map tab. Close `sample_script.gd` in the Scrip
 11. **Options:** connect with Deferred + One Shot; check in the Node dock that the connection has those flags.
 12. **Undo:** Ctrl+Z removes the last connection (arrow gone within ~0.5 s); Ctrl+Shift+Z brings it back. (A created stub stays in the script, as with Godot's own dialog.)
 13. **Go to method:** tick *Go to method after connecting*, connect: the Script editor opens at the function.
-14. **Cancel paths:** release C mid-drag: the drag continues until mouse release. Alt-tab mid-drag: drag cancelled. Esc / Cancel in the dialog: nothing connected.
+14. **Cancel paths:** Esc mid-drag cancels it. Release C mid-drag: the drag continues until mouse release. Alt-tab mid-drag: drag cancelled. Esc / Cancel in the dialog: nothing connected.
 15. **Save/reload:** save the scene, Scene → Reload Saved Scene: new connections are still there (arrows shown).
 
 ---
