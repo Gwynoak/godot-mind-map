@@ -372,3 +372,49 @@ static func equal_slot(base: float, span: float, count: int, angle: float) -> in
 	var rel: float = wrapf(angle - base, -PI, PI)
 	var t: float = clampf((rel + span * 0.5) / span, 0.0, 0.9999)
 	return int(t * float(count))
+
+
+# --- Signal cross-links (v0.7) ----------------------------------------------
+
+## Points of a curved link from circle (a, ra) to circle (b, rb): a quadratic
+## curve bowed to one side of a→b (Vector2.orthogonal(), counter-clockwise) by
+## [param bend] × length, so a→b and b→a bow apart; trimmed to start and end on the circle edges. Empty when the
+## circles overlap.
+static func link_curve(a: Vector2, b: Vector2, ra: float, rb: float, bend: float = 0.18,
+		samples: int = 16) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var length: float = a.distance_to(b)
+	if length <= ra + rb + 1.0:
+		return out
+	var ctrl: Vector2 = (a + b) * 0.5 + (b - a).orthogonal().normalized() * length * bend
+	for k: int in samples + 1:
+		var t: float = float(k) / float(samples)
+		var p: Vector2 = a.lerp(ctrl, t).lerp(ctrl.lerp(b, t), t)
+		if p.distance_to(a) < ra or p.distance_to(b) < rb:
+			continue
+		out.append(p)
+	return out
+
+
+## Points of a small loop for a node connected to itself: leaves and returns
+## to the circle (c, r) at its upper right.
+static func self_loop(c: Vector2, r: float, samples: int = 16) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var loop_r: float = maxf(r * 0.6, 6.0)
+	var centre: Vector2 = c + Vector2.from_angle(-PI * 0.25) * (r + loop_r * 0.7)
+	for k: int in samples + 1:
+		# Start facing the node, so the part inside its circle is trimmed off both ends.
+		var ang: float = PI * 0.75 + TAU * float(k) / float(samples)
+		var p: Vector2 = centre + Vector2.from_angle(ang) * loop_r
+		if p.distance_to(c) >= r:
+			out.append(p)
+	return out
+
+
+## Shortest distance from [param p] to the polyline [param pts].
+static func distance_to_polyline(p: Vector2, pts: PackedVector2Array) -> float:
+	var best: float = INF
+	for k: int in range(1, pts.size()):
+		var q: Vector2 = Geometry2D.get_closest_point_to_segment(p, pts[k - 1], pts[k])
+		best = minf(best, p.distance_to(q))
+	return best

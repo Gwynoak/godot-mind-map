@@ -21,6 +21,15 @@ var is_collapsed := PackedByteArray()
 var hidden_count := PackedInt32Array()
 ## Filtered models only: index of each node in the full model.
 var source_index := PackedInt32Array()
+## Saved (CONNECT_PERSIST) signal connections between nodes of this model:
+## { "from": int, "to": int, "signal": String, "method": String,
+##   "owned": bool (both ends belong to the edited scene itself),
+##   "from_name" / "to_name": the real nodes' names,
+##   "hidden": bool (filtered models: an end was rolled up into a collapsed
+##   ancestor) }. Index order: by target node, then Godot's order.
+var connections: Array[Dictionary] = []
+## Array.hash() of collect_connections() when the model was built.
+var connections_at_build: int = 0
 
 
 func build(scene_root: Node) -> void:
@@ -30,6 +39,8 @@ func build(scene_root: Node) -> void:
 		return
 	_add(scene_root)
 	state_at_build = current_state()
+	connections = collect_connections()
+	connections_at_build = connections.hash()
 
 
 ## Copy of [param source] (a full model) without the descendants of collapsed
@@ -45,6 +56,7 @@ func build_filtered(source: RefCounted, collapsed: Dictionary) -> void:
 	if src_root == null or src_nodes.is_empty():
 		return
 	_add_filtered(source, 0, collapsed)
+	connections = _map_connections(source)
 
 
 func _reset(scene_root: Node) -> void:
@@ -56,6 +68,8 @@ func _reset(scene_root: Node) -> void:
 	is_collapsed = PackedByteArray()
 	hidden_count = PackedInt32Array()
 	source_index = PackedInt32Array()
+	connections = []
+	connections_at_build = 0
 
 
 func _add_filtered(source: RefCounted, si: int, collapsed: Dictionary) -> int:
@@ -81,6 +95,83 @@ func _add_filtered(source: RefCounted, si: int, collapsed: Dictionary) -> int:
 		kids.append(_add_filtered(source, c, collapsed))
 	children[idx] = kids
 	return idx
+
+
+## Saved signal connections whose source and target are both nodes of this
+## model (see [member connections]). One get_incoming_connections() call per
+## node, so it's cheap enough for the 0.5 s poll.
+func collect_connections() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var index: Dictionary = {}
+	for i: int in nodes.size():
+		var item: Variant = nodes[i]
+		if is_instance_valid(item):
+			index[(item as Object).get_instance_id()] = i
+	for j: int in nodes.size():
+		var item: Variant = nodes[j]
+		if not is_instance_valid(item):
+			continue
+		var target: Node = item
+		for c: Dictionary in target.get_incoming_connections():
+			if (int(c.get("flags", 0)) & Object.CONNECT_PERSIST) == 0:
+				continue
+			var sig: Signal = c["signal"]
+			var source: Object = sig.get_object()
+			if source == null:
+				continue
+			var i: int = int(index.get(source.get_instance_id(), -1))
+			if i < 0:
+				continue
+			var cb: Callable = c["callable"]
+			var source_node: Node = source as Node
+			var owned: bool = _owned(source_node) and _owned(target)
+			out.append({
+				"from": i, "to": j, "signal": String(sig.get_name()),
+				"method": String(cb.get_method()), "owned": owned, "hidden": false,
+				"from_name": String(source_node.name), "to_name": String(target.name),
+			})
+	return out
+
+
+func _owned(node: Node) -> bool:
+	return node == root or node.owner == root
+
+
+## A full model's connections re-indexed for this filtered model: an end
+## inside a collapsed branch moves to the nearest shown ancestor.
+func _map_connections(source: RefCounted) -> Array[Dictionary]:
+	var src_children: Array[PackedInt32Array] = source.get("children")
+	var src_conns: Array[Dictionary] = source.get("connections")
+	var parent := PackedInt32Array()
+	parent.resize(src_children.size())
+	parent.fill(-1)
+	for p: int in src_children.size():
+		for c: int in src_children[p]:
+			parent[c] = p
+	var shown := PackedInt32Array()
+	shown.resize(src_children.size())
+	shown.fill(-1)
+	for i: int in source_index.size():
+		shown[source_index[i]] = i
+	var out: Array[Dictionary] = []
+	for conn: Dictionary in src_conns:
+		var a: int = int(conn["from"])
+		var b: int = int(conn["to"])
+		var rolled: bool = false
+		while a >= 0 and shown[a] < 0:
+			a = parent[a]
+			rolled = true
+		while b >= 0 and shown[b] < 0:
+			b = parent[b]
+			rolled = true
+		if a < 0 or b < 0:
+			continue
+		var copy: Dictionary = conn.duplicate()
+		copy["from"] = shown[a]
+		copy["to"] = shown[b]
+		copy["hidden"] = rolled
+		out.append(copy)
+	return out
 
 
 ## True when the node has children in the scene (shown or collapsed away).

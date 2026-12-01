@@ -26,6 +26,7 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 | Click a **+N** pill | Expand the node again (children grow back out) |
 | *Focus Selected* | Glide the map to the selected node(s), keeping the zoom |
 | *Expand All* / *Collapse All* | Open everything / fold every node with children except the root |
+| Violet arrows | Saved signal connections, source → target (curved; "×N" when one pair has several; a loop for a node connected to itself; dashed when inherited from an instanced scene or an end is inside a collapsed branch). Hover one to list them in the toolbar. *Signals* toolbar toggle hides them; selecting a node dims unrelated arrows |
 | Click a node | Select it (Scene dock + Inspector follow). Ctrl/Shift+click adds or removes it |
 | Click empty space | Clear the selection |
 | Select in the Scene dock | The node turns **green** on the map (a collapsed node holding it gets a green halo) |

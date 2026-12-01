@@ -356,6 +356,9 @@ func _on_poll() -> void:
 		return
 	if _model.current_state() != _model.state_at_build:
 		_mark_dirty()
+	elif _model.collect_connections().hash() != _model.connections_at_build:
+		# Signals connected/disconnected (Node dock, map, undo): no editor signal for it.
+		_mark_dirty()
 
 
 func _is_in_edited_scene(node: Node) -> bool:

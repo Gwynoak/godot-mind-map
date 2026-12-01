@@ -12,6 +12,9 @@ var hover_outline := Color(1.0, 1.0, 1.0)
 var link_color := Color(0.55, 0.58, 0.65, 0.8)
 var label_color := Color(0.88, 0.89, 0.92)
 var selected_color := Color(0.42, 0.85, 0.45)
+## Signal cross-links: a violet that stands apart from the accent (root),
+## warning (instances) and success (selection) colours.
+var signal_color := Color(0.74, 0.56, 1.0)
 var font: Font = null
 
 var _theme: Theme = null
@@ -37,6 +40,7 @@ func load_from_theme(theme: Theme) -> void:
 	label_color = text
 	instance_outline = _color("warning_color", instance_outline)
 	selected_color = _color("success_color", selected_color)
+	signal_color = Color(0.74, 0.56, 1.0) if dark else Color(0.5, 0.28, 0.85)
 	if theme.has_font("main", "EditorFonts"):
 		font = theme.get_font("main", "EditorFonts")
 

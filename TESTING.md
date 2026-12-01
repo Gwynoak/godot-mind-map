@@ -10,11 +10,30 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65 tests).
 
 ---
 
-## v0.6.6: Instantiate uses Godot's Quick Open again, with Godot's error popups (current)
+## v0.7: signal connections drawn on the map (current)
+
+Read-only this version; connecting by drag is v0.7.1. `samples/small.tscn` now has 5 saved connections (if you saved changes to `small.tscn` during earlier tests, discard them before pulling, or Git will refuse).
+Setup: `samples/small.tscn`, Mind Map tab.
+
+1. **Tests:** 65 tests, 65 passed.
+2. **Arrows:** violet curved arrows: `Pause → Level` (with **×2**), `Player → Level`, `Enemy1 → Player`, and a small loop on `Player` (connected to itself). Arrowheads point at the target; arrows start and stop at the node edges.
+3. **Both directions bow apart:** in the Node dock, connect `Level`'s `ready` to `Pause` (any method; let it create one, or skip if Level has no script… use `Player` → `Pause` instead). Within ~0.5 s an arrow appears, bowing the other way from the existing one.
+4. **Hover:** hover the `Pause → Level` arrow: it thickens and the toolbar lists `Pause.pressed → Level._on_pause_pressed()  |  Pause.button_down → Level._on_pause_pressed()`.
+5. **Live update:** disconnect one of those two in the Node dock: within ~0.5 s the ×2 goes away. Ctrl+Z brings it back.
+6. **Collapse:** collapse `Enemies`: the `Enemy1 → Player` arrow now starts at `Enemies`, dashed; hover says an end is inside a collapsed branch. Expand: solid again from `Enemy1`.
+7. **Selection focus:** select `Player`: arrows not touching `Player` fade; select nothing: all full strength.
+8. **Toggle:** *Signals* toolbar button off: arrows gone (no hover); on: back.
+9. **Glide:** drag a node with arrows: arrows follow smoothly; on drop they glide with the nodes.
+10. **Instances:** open `mixed.tscn`, turn on Editable Children for `LevelA`, expand it: its internal connections show **dashed** (they belong to `small.tscn`); hover says "from an instanced scene".
+11. **Performance:** `large.tscn` (no connections) is as smooth as before.
+
+---
+
+## v0.6.6: Instantiate uses Godot's Quick Open again, with Godot's error popups
 
 Setup: `samples/small.tscn` open, Mind Map tab.
 

@@ -46,12 +46,16 @@ signal context_requested(index: int, screen_pos: Vector2)
 ## An edit shortcut on the map: "delete" (Delete), "rename" (F2) or
 ## "duplicate" (Ctrl+D).
 signal shortcut_pressed(action: String)
+## The mouse is over signal link [param link] (-1 = none); see link_items().
+signal link_hovered(link: int)
 
 const SceneModel := preload("../core/scene_model.gd")
 const LayoutEngine := preload("../core/layout_engine.gd")
 const MapStyle := preload("map_style.gd")
 
 const ZOOM_MIN: float = 0.02
+## How close (screen px) the mouse must be to a signal link to hover it.
+const LINK_HIT_PX: float = 6.0
 const ZOOM_MAX: float = 8.0
 const ZOOM_STEP: float = 1.1
 const FRAME_MARGIN: float = 0.9
@@ -101,6 +105,13 @@ var _style: MapStyle = null
 var _offset := Vector2.ZERO
 var _zoom: float = 1.0
 var _hovered: int = -1
+# Signal cross-links (v0.7): one entry per (from, to) pair of shown nodes:
+# { "from", "to", "items": Array[Dictionary] (model connections),
+#   "dashed": bool (inherited from an instance, or rolled up into a
+#   collapsed node) }.
+var _show_signals: bool = true
+var _links: Array[Dictionary] = []
+var _hovered_link: int = -1
 var _frame_pending: bool = false
 
 var _gesture: Gesture = Gesture.NONE
@@ -287,6 +298,7 @@ func set_data(model: SceneModel, layout: Dictionary, overrides: Dictionary, rota
 	if _handle_owner >= _positions.size():
 		_handle_owner = -1
 	_set_hovered(-1)
+	_build_links()
 	queue_redraw()
 
 
@@ -591,6 +603,7 @@ func _on_left_release() -> void:
 func _update_hover(pos: Vector2) -> void:
 	var hit: int = hit_test(pos)
 	_set_hovered(hit)
+	_set_hovered_link(link_hit_test(pos) if hit < 0 else -1)
 	var owner_before: int = _handle_owner
 	if _has_fan(hit) or _has_button(hit):
 		_handle_owner = hit
@@ -609,6 +622,126 @@ func _zoom_at(screen_pos: Vector2, factor: float) -> void:
 	_zoom = clampf(_zoom * factor, ZOOM_MIN, ZOOM_MAX)
 	_offset = screen_pos - world * _zoom
 	queue_redraw()
+
+
+# --- Signal cross-links (v0.7) ---------------------------------------------
+
+## Show or hide the signal links.
+func set_show_signals(on: bool) -> void:
+	_show_signals = on
+	if not on:
+		_set_hovered_link(-1)
+	queue_redraw()
+
+
+## The model connections drawn as link [param link].
+func link_items(link: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if link >= 0 and link < _links.size():
+		out.assign(_links[link]["items"])
+	return out
+
+
+func link_ends(link: int) -> Vector2i:
+	if link < 0 or link >= _links.size():
+		return Vector2i(-1, -1)
+	return Vector2i(int(_links[link]["from"]), int(_links[link]["to"]))
+
+
+func _build_links() -> void:
+	_links = []
+	_hovered_link = -1
+	if _model == null:
+		return
+	var by_pair: Dictionary = {}
+	for conn: Dictionary in _model.connections:
+		var key := Vector2i(int(conn["from"]), int(conn["to"]))
+		if not by_pair.has(key):
+			by_pair[key] = _links.size()
+			_links.append({"from": key.x, "to": key.y, "items": [], "dashed": false})
+		var link: Dictionary = _links[int(by_pair[key])]
+		(link["items"] as Array).append(conn)
+		if not bool(conn["owned"]) or bool(conn["hidden"]):
+			link["dashed"] = true
+
+
+## Screen-space points of link [param k].
+func _link_points(k: int) -> PackedVector2Array:
+	var a: int = int(_links[k]["from"])
+	var b: int = int(_links[k]["to"])
+	if a == b:
+		return LayoutEngine.self_loop(to_screen(_display[a]), _radii[a] * _zoom)
+	return LayoutEngine.link_curve(to_screen(_display[a]), to_screen(_display[b]),
+			_radii[a] * _zoom + 2.0, _radii[b] * _zoom + 3.0)
+
+
+## Link under [param pos] (within a few pixels of its curve), or -1.
+func link_hit_test(pos: Vector2) -> int:
+	if not _show_signals or _gesture != Gesture.NONE:
+		return -1
+	var best: int = -1
+	var best_d: float = LINK_HIT_PX
+	for k: int in _links.size():
+		var pts: PackedVector2Array = _link_points(k)
+		if pts.size() < 2:
+			continue
+		var d: float = LayoutEngine.distance_to_polyline(pos, pts)
+		if d <= best_d:
+			best = k
+			best_d = d
+	return best
+
+
+func _set_hovered_link(k: int) -> void:
+	if k == _hovered_link:
+		return
+	_hovered_link = k
+	link_hovered.emit(k)
+	queue_redraw()
+
+
+func _draw_signal_links(view: Rect2) -> void:
+	var any_selected: bool = not _selected.is_empty()
+	var font_size: int = clampi(int(11.0 * clampf(_zoom, 0.7, 1.5)), 9, 16)
+	for k: int in _links.size():
+		var pts: PackedVector2Array = _link_points(k)
+		if pts.size() < 2:
+			continue
+		var bounds := Rect2(pts[0], Vector2.ZERO)
+		for p: Vector2 in pts:
+			bounds = bounds.expand(p)
+		if not view.intersects(bounds.grow(8.0)):
+			continue
+		var a: int = int(_links[k]["from"])
+		var b: int = int(_links[k]["to"])
+		var col: Color = _style.signal_color
+		var width: float = 1.5
+		if k == _hovered_link:
+			width = 3.0
+		elif any_selected and not _selected.has(a) and not _selected.has(b):
+			col.a = 0.22
+		if bool(_links[k]["dashed"]):
+			var dashes := PackedVector2Array()
+			for s: int in range(1, pts.size()):
+				if s % 2 == 1:
+					dashes.append(pts[s - 1])
+					dashes.append(pts[s])
+			draw_multiline(dashes, col, width)
+		else:
+			draw_polyline(pts, col, width, true)
+		# Arrowhead at the target.
+		var tip: Vector2 = pts[pts.size() - 1]
+		var dir: Vector2 = (tip - pts[pts.size() - 2]).normalized()
+		var size_px: float = 6.0 + width
+		var left: Vector2 = tip - dir * size_px + dir.orthogonal() * size_px * 0.55
+		var right: Vector2 = tip - dir * size_px - dir.orthogonal() * size_px * 0.55
+		draw_colored_polygon(PackedVector2Array([tip, left, right]), col)
+		# "×n" when several connections share this pair.
+		var count: int = (_links[k]["items"] as Array).size()
+		if count > 1 and _style.font != null:
+			var mid: Vector2 = pts[pts.size() >> 1]
+			draw_string(_style.font, mid + Vector2(-20.0, -4.0), "×%d" % count,
+					HORIZONTAL_ALIGNMENT_CENTER, 40.0, font_size, col)
 
 
 func _set_hovered(index: int) -> void:
@@ -906,6 +1039,9 @@ func _draw() -> void:
 		if _reparent_mode and _gesture == Gesture.NODE_DRAG and i == _press_index:
 			link.a *= 0.25   # this link may be about to go
 		draw_line(a, b, link, width, true)
+
+	if _show_signals and not _links.is_empty():
+		_draw_signal_links(view)
 
 	# Nodes.
 	for i: int in n:

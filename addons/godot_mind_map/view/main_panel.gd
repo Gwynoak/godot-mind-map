@@ -91,6 +91,15 @@ func _init() -> void:
 	collapse_btn.pressed.connect(_on_collapse_all_pressed)
 	bar.add_child(collapse_btn)
 	bar.add_child(VSeparator.new())
+	var signals_btn := Button.new()
+	signals_btn.text = "Signals"
+	signals_btn.tooltip_text = "Show saved signal connections as arrows (source → target)"
+	signals_btn.flat = true
+	signals_btn.toggle_mode = true
+	signals_btn.button_pressed = true
+	signals_btn.toggled.connect(_on_signals_toggled)
+	bar.add_child(signals_btn)
+	bar.add_child(VSeparator.new())
 	_status = Label.new()
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.clip_text = true
@@ -111,6 +120,7 @@ func _init() -> void:
 	_canvas.empty_clicked.connect(_on_empty_clicked)
 	_canvas.context_requested.connect(_on_context_requested)
 	_canvas.shortcut_pressed.connect(_on_shortcut_pressed)
+	_canvas.link_hovered.connect(_on_link_hovered)
 	_menu = PopupMenu.new()
 	_menu.id_pressed.connect(_on_menu_id)
 	add_child(_menu)
@@ -456,8 +466,35 @@ func _finish_rename(commit: bool) -> void:
 	_commands.rename_node(_model.root, node, final_name)
 
 
+# --- Signal links (v0.7) ---------------------------------------------------
+
+func _on_signals_toggled(on: bool) -> void:
+	_canvas.set_show_signals(on)
+
+
+## Status line for a hovered signal link: every connection it stands for.
+func _on_link_hovered(link: int) -> void:
+	if link < 0 or _model == null:
+		_update_status(-1)
+		return
+	var ends: Vector2i = _canvas.link_ends(link)
+	var parts: PackedStringArray = []
+	var note: String = ""
+	for conn: Dictionary in _canvas.link_items(link):
+		parts.append("%s.%s → %s.%s()" % [conn["from_name"], conn["signal"],
+				conn["to_name"], conn["method"]])
+		if not bool(conn["owned"]):
+			note = "  ·  dashed: from an instanced scene"
+		elif bool(conn["hidden"]):
+			note = "  ·  dashed: an end is inside a collapsed branch"
+	var head: String = "%d signal connections" % parts.size() if parts.size() > 1 else "Signal"
+	if ends.x == ends.y and parts.size() > 0:
+		head += " (to itself)"
+	_status.text = "%s: %s%s" % [head, "  |  ".join(parts), note]
+
+
 func _mode_hint() -> String:
-	return "drag a child into a numbered zone to reorder, hold R while dragging to reparent, right-click to add/rename/duplicate/delete"
+	return "drag a child into a numbered zone to reorder, hold R while dragging to reparent, right-click to add/rename/duplicate/delete, violet arrows are signals"
 
 
 func _on_hovered_changed(index: int) -> void:
