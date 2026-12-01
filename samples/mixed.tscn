@@ -1,7 +1,7 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://bl5kggdct42ng"]
 
-[ext_resource type="PackedScene" path="res://samples/small.tscn" id="1"]
-[ext_resource type="PackedScene" path="res://samples/deep.tscn" id="2"]
+[ext_resource type="PackedScene" uid="uid://sjw83t1xo26u" path="res://samples/small.tscn" id="1"]
+[ext_resource type="PackedScene" uid="uid://dy85he48i0350" path="res://samples/deep.tscn" id="2"]
 [ext_resource type="Script" path="res://samples/sample_script.gd" id="3"]
 
 [node name="Mixed" type="Node"]

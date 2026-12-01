@@ -10,11 +10,23 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61 tests).
 
 ---
 
-## v0.6.4: Instantiate Child Scene uses a file dialog (current)
+## v0.6.5: sample scenes get UIDs (current)
+
+The sample `.tscn` files had no `uid=` in their header, so Godot's own Quick Open lists (including the Scene dock's *Instantiate Child Scene*) skipped them. Each sample now has a UID, and `mixed.tscn` references its instanced scenes by UID too. No plugin code changed apart from the version.
+
+1. **Tests:** 61 tests, 61 passed.
+2. **Godot's own dialog:** after pulling, click into the editor so it rescans. Scene dock → right-click a node → *Instantiate Child Scene*: the samples are listed now. (If not, Project → Reload Current Project.)
+3. **Map menu:** right-click a node on the map → *Instantiate Child Scene…*. Note what happens: (a) a file dialog titled "Instantiate Child Scene under …" opens, (b) nothing opens, or (c) it opens but is empty. Report which, plus any red text in the Output panel.
+4. **Then:** run the v0.6.4 items 3–7 if the dialog opened.
+5. **No new warnings:** opening `mixed.tscn` gives no UID mismatch warnings in Output.
+
+---
+
+## v0.6.4: Instantiate Child Scene uses a file dialog
 
 Fixes v0.6.3 item 6: Godot's Quick Open only lists files that have a UID, and the sample scenes have none, so the list was empty.
 
