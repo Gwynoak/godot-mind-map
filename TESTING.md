@@ -10,11 +10,30 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72 tests).
 
 ---
 
-## v0.7.4: scripts from the map (current)
+## v0.8: free placement inside zones (current)
+
+Setup: `samples/small.tscn`, Mind Map tab. Toolbar: new *Free Placement* toggle (off by default).
+
+1. **Tests:** 72 tests, 72 passed.
+2. **Off = as before:** drag `Camera` a little sideways inside its zone and drop: it glides back to the zone centre (distance kept).
+3. **On:** turn *Free Placement* on (toolbar says so). Drag `Camera` sideways inside its zone and drop: it stays where dropped. The zone ring still shows while dragging; the link number doesn't change.
+4. **Edges:** drag it towards the edge of its zone and drop: it stops a little short of the edge (doesn't touch the neighbouring zone).
+5. **Reorder still works:** drag it well into another zone and drop: the order changes (numbers update, siblings re-flow) and it stays where dropped inside its new zone.
+6. **Siblings keep their spots:** place two siblings off-centre, then drag a third: the placed ones stay inside their (moving) zones instead of jumping to the centres; after the drop they keep their spots.
+7. **Toggle with placed nodes:** turn it off: placed nodes glide to their zone centres. Turn it back on: they glide back to where you placed them.
+8. **Subtree:** a placed node's children move with it.
+9. **Fan turn:** drag a parent's "1" handle: its children turn together, placed ones keep their offset inside their zones.
+10. **Undo / Reset:** Ctrl+Z undoes a placement (glides back). *Reset Layout* clears placements (centres again).
+11. **Saved:** with placements made, save and reopen the editor: the toggle is still on (remembered for this project only, not committed to Git), and placements are where you left them (sidecar).
+12. **R and C unaffected:** R-drag reparent and C-drag connect behave as before; a reparent dropped into its own parent's range (reorder) stays where dropped when the toggle is on.
+
+---
+
+## v0.7.4: scripts from the map
 
 Setup: `samples/small.tscn`, Mind Map tab. `Level` and `Player` have scripts (badge at the top right of their circles); `Score` has none.
 

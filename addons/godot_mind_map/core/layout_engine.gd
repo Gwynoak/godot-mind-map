@@ -203,7 +203,8 @@ static func base_angle(index: int, parents: PackedInt32Array, angles: PackedFloa
 ## [param rel_overrides] (index -> relative angle) replaces a child's zone
 ## centre, which is used while previewing a drag.
 static func place(layout: Dictionary, children: Array[PackedInt32Array], overrides: Dictionary = {},
-		rotations: Dictionary = {}, zones: bool = false, rel_overrides: Dictionary = {}) -> void:
+		rotations: Dictionary = {}, zones: bool = false, rel_overrides: Dictionary = {},
+		free_angles: bool = false) -> void:
 	var parents: PackedInt32Array = layout["parents"]
 	var rel: PackedFloat32Array = layout["rel_angles"]
 	var dist: PackedFloat32Array = layout["distances"]
@@ -219,12 +220,18 @@ static func place(layout: Dictionary, children: Array[PackedInt32Array], overrid
 			var base: float = base_angle(v, parents, angles)
 			if zones:
 				base += float(rotations.get(v, 0.0))
+			# Free placement (v0.8): stored angles count, kept inside each zone.
+			var free_rel: Dictionary = {}
+			if zones and free_angles and not children[v].is_empty():
+				free_rel = free_zone_angles(layout, v, children[v], overrides)
 			for c: int in children[v]:
 				var a: float = base + rel[c]
 				var d: float = dist[c]
 				if zones:
 					if rel_overrides.has(c):
 						a = base + float(rel_overrides[c])
+					elif overrides.has(c) and free_rel.has(c):
+						a = base + float(free_rel[c])
 					if overrides.has(c):
 						var oz: Vector2 = overrides[c]
 						d = oz.y
@@ -236,6 +243,49 @@ static func place(layout: Dictionary, children: Array[PackedInt32Array], overrid
 				positions[c] = positions[v] + Vector2.from_angle(a) * d
 	layout["positions"] = positions
 	layout["angles"] = angles
+
+
+## Free placement keeps a node this fraction of its zone's width away from
+## the zone edges, so neighbours never touch and the order stays readable.
+const FREE_ZONE_INSET: float = 0.12
+
+
+## Free placement: relative angle of each child of [param parent] (children
+## in [param order]): its stored angle (overrides[c].x) clamped inside its
+## zone, or the zone centre when it has none.
+static func free_zone_angles(layout: Dictionary, parent: int, order: PackedInt32Array,
+		overrides: Dictionary) -> Dictionary:
+	var bounds: PackedFloat32Array = zone_bounds(layout, parent, order)
+	var out: Dictionary = {}
+	for k: int in order.size():
+		var c: int = order[k]
+		var lo: float = bounds[k]
+		var hi: float = bounds[k + 1]
+		if overrides.has(c):
+			out[c] = clamp_in_zone(lo, hi, (overrides[c] as Vector2).x)
+		else:
+			out[c] = (lo + hi) * 0.5
+	return out
+
+
+## [param angle] (relative) clamped into the zone [lo, hi] minus the inset.
+static func clamp_in_zone(lo: float, hi: float, angle: float) -> float:
+	var inset: float = (hi - lo) * FREE_ZONE_INSET
+	var mid: float = (lo + hi) * 0.5
+	# Compare on the side of the circle nearest the zone.
+	var a: float = mid + wrapf(angle - mid, -PI, PI)
+	return clampf(a, lo + inset, hi - inset)
+
+
+## Free placement drop: [param angle] for [param child] clamped into its zone
+## when [param parent]'s children are in [param order].
+static func clamp_to_zone(layout: Dictionary, parent: int, order: PackedInt32Array, child: int,
+		angle: float) -> float:
+	var k: int = order.find(child)
+	if k < 0:
+		return angle
+	var bounds: PackedFloat32Array = zone_bounds(layout, parent, order)
+	return clamp_in_zone(bounds[k], bounds[k + 1], angle)
 
 
 ## Angular span of a parent's fan: all the way round for the root, forward

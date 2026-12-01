@@ -120,6 +120,8 @@ var _hovered: int = -1
 var _show_signals: bool = true
 var _links: Array[Dictionary] = []
 var _hovered_link: int = -1
+# Free placement (v0.8): drops keep their angle inside the zone.
+var _free_placement: bool = false
 # Connect mode (v0.7.1): C held; while dragging, the node under the mouse
 # (-1 = none) and the mouse position.
 var _connect_mode: bool = false
@@ -393,7 +395,7 @@ func _place(extra_overrides: Dictionary = {}, extra_rotations: Dictionary = {},
 	if not extra_rotations.is_empty():
 		rot = _rotations.duplicate()
 		rot.merge(extra_rotations, true)
-	LayoutEngine.place(_layout, _children, ov, rot, true, rel_overrides)
+	LayoutEngine.place(_layout, _children, ov, rot, true, rel_overrides, _free_placement)
 	_positions = _layout.get("positions", PackedVector2Array())
 
 
@@ -693,6 +695,23 @@ func _zoom_at(screen_pos: Vector2, factor: float) -> void:
 	queue_redraw()
 
 
+# --- Free placement (v0.8) -------------------------------------------------
+
+## Turn free placement on/off; nodes glide to their new places.
+func set_free_placement(on: bool) -> void:
+	if on == _free_placement:
+		return
+	_free_placement = on
+	if _model != null:
+		_place()
+		_start_settle()
+	queue_redraw()
+
+
+func is_free_placement() -> bool:
+	return _free_placement
+
+
 # --- Connect mode (v0.7.1) -------------------------------------------------
 
 func _set_connect_mode(on: bool) -> void:
@@ -908,6 +927,8 @@ func _update_drag(screen_pos: Vector2) -> void:
 	# dragged node and its subtree follow the mouse directly.
 	var preview_order: PackedInt32Array = _order_with(i, order)
 	var rel: Dictionary = LayoutEngine.zone_centers(_layout, p, preview_order)
+	if _free_placement:
+		rel = LayoutEngine.free_zone_angles(_layout, p, preview_order, _overrides)
 	rel[i] = value.x
 	_place({i: value}, {}, rel)
 	_snap_subtree(i)
@@ -1045,8 +1066,11 @@ func _finish_drag() -> void:
 			# Its own parent: a plain reorder into the chosen slot.
 			var keep: Vector2 = _drag_value
 			keep.y = maxf(keep.y, _radii[target] + _radii[i] + PARENT_CLEARANCE)
-			var c: Dictionary = LayoutEngine.zone_centers(_layout, target, _order_with(i, slot))
-			keep.x = float(c.get(i, keep.x))
+			if _free_placement:
+				keep.x = LayoutEngine.clamp_to_zone(_layout, target, _order_with(i, slot), i, keep.x)
+			else:
+				var c: Dictionary = LayoutEngine.zone_centers(_layout, target, _order_with(i, slot))
+				keep.x = float(c.get(i, keep.x))
 			_end_gesture()
 			node_dropped.emit(i, keep, slot)
 			return
@@ -1057,8 +1081,12 @@ func _finish_drag() -> void:
 	var order: int = _drag_order
 	# Store the zone centre as the angle; the node then glides into its zone.
 	var p: int = _parents[i]
-	var centers: Dictionary = LayoutEngine.zone_centers(_layout, p, _order_with(i, order))
-	value.x = float(centers.get(i, value.x))
+	if _free_placement:
+		# Stay where dropped, kept inside the zone it was dropped in.
+		value.x = LayoutEngine.clamp_to_zone(_layout, p, _order_with(i, order), i, value.x)
+	else:
+		var centers: Dictionary = LayoutEngine.zone_centers(_layout, p, _order_with(i, order))
+		value.x = float(centers.get(i, value.x))
 	_end_gesture()
 	# The preview stays on screen until the rebuild from the committed action arrives.
 	node_dropped.emit(i, value, order)

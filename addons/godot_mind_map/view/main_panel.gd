@@ -111,6 +111,15 @@ func _init() -> void:
 	signals_btn.button_pressed = true
 	signals_btn.toggled.connect(_on_signals_toggled)
 	bar.add_child(signals_btn)
+	var free_btn := Button.new()
+	free_btn.text = "Free Placement"
+	free_btn.tooltip_text = "On: a dropped node stays where you drop it inside its zone (order never changes).\nOff: it glides to the zone centre."
+	free_btn.flat = true
+	free_btn.toggle_mode = true
+	var saved: Variant = EditorInterface.get_editor_settings().get_project_metadata("godot_mind_map", "free_placement", false)
+	free_btn.button_pressed = bool(saved)
+	free_btn.toggled.connect(_on_free_placement_toggled)
+	bar.add_child(free_btn)
 	bar.add_child(VSeparator.new())
 	_status = Label.new()
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -118,6 +127,7 @@ func _init() -> void:
 	bar.add_child(_status)
 
 	_canvas = MapCanvas.new()
+	_canvas.set_free_placement(free_btn.button_pressed)
 	_canvas.hovered_changed.connect(_on_hovered_changed)
 	_canvas.drag_preview.connect(_on_drag_preview)
 	_canvas.node_dropped.connect(_on_node_dropped)
@@ -771,6 +781,14 @@ func _detach_script(node: Node) -> void:
 	_commands.detach_script(_model.root, node)
 	refresh_requested.emit()
 	_status.text = "Detached the script from %s (Ctrl+Z to undo)" % node.name
+
+
+## Free placement (v0.8): remembered per project (editor metadata, not in the repo).
+func _on_free_placement_toggled(on: bool) -> void:
+	_canvas.set_free_placement(on)
+	EditorInterface.get_editor_settings().set_project_metadata("godot_mind_map", "free_placement", on)
+	_status.text = "Free placement on: dropped nodes stay where you drop them inside their zone" if on \
+			else "Free placement off: dropped nodes glide to their zone centre"
 
 
 func _on_signals_toggled(on: bool) -> void:

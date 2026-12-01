@@ -1,5 +1,6 @@
 extends "res://tests/test_base.gd"
 ## v0.2.2: Zones mode placement, zone lookup, fan rotation, store rotations.
+## v0.8: free placement inside zones.
 
 const LayoutEngine := preload("res://addons/godot_mind_map/core/layout_engine.gd")
 const LayoutStore := preload("res://addons/godot_mind_map/core/layout_store.gd")
@@ -112,3 +113,31 @@ func test_store_rotations() -> void:
 	check(typeof(store.get_rotation("s", ".")) == TYPE_NIL, "null clears the rotation")
 	store.set_rotations("s", {"A": 0.5})
 	check(store.get_rotations("s").has("A"), "set_rotations replaces the scene")
+
+
+## v0.8: free placement keeps stored angles inside their zones.
+func test_free_zone_angles() -> void:
+	check(is_equal_approx(LayoutEngine.clamp_in_zone(0.0, 1.0, 0.5), 0.5), "inside stays")
+	check(is_equal_approx(LayoutEngine.clamp_in_zone(0.0, 1.0, 0.95), 1.0 - LayoutEngine.FREE_ZONE_INSET), "past the end clamps to the inset")
+	check(is_equal_approx(LayoutEngine.clamp_in_zone(0.0, 1.0, -0.3), LayoutEngine.FREE_ZONE_INSET), "before the start clamps")
+	check(is_equal_approx(LayoutEngine.clamp_in_zone(2.8, 3.4, -3.0), 2.8 + (3.4 - 2.8) * 0.5 + wrapf(-3.0 - 3.1, -PI, PI)), "wraps across ±PI")
+
+
+
+func test_free_placement_uses_stored_angle_inside_zone() -> void:
+	var kids: Array[PackedInt32Array] = _fan(4)
+	var layout: Dictionary = LayoutEngine.compute(kids)
+	var bounds: PackedFloat32Array = LayoutEngine.zone_bounds(layout, 0, kids[0])
+	var inside: float = bounds[0] + (bounds[1] - bounds[0]) * 0.3
+	var base: float = LayoutEngine.START_ANGLE
+	LayoutEngine.place(layout, kids, {1: Vector2(inside, 150.0)}, {}, true, {}, true)
+	var pos: Vector2 = (layout["positions"] as PackedVector2Array)[1]
+	check_near(wrapf(pos.angle() - (base + inside), -PI, PI), 0.0, "keeps the dropped angle", 0.001)
+	check_near(pos.length(), 150.0, "and the distance", 0.01)
+	LayoutEngine.place(layout, kids, {1: Vector2(bounds[2], 150.0)}, {}, true, {}, true)
+	var clamped: float = wrapf((layout["positions"] as PackedVector2Array)[1].angle() - base, -PI, PI)
+	check(clamped <= bounds[1] - (bounds[1] - bounds[0]) * LayoutEngine.FREE_ZONE_INSET + 0.001,
+			"an angle in the next zone is held inside its own zone")
+	var others: Vector2 = (layout["positions"] as PackedVector2Array)[2]
+	LayoutEngine.place(layout, kids, {1: Vector2(inside, 150.0)}, {}, true, {}, false)
+	check((layout["positions"] as PackedVector2Array)[2].distance_to(others) < 0.001, "siblings without overrides don't move")
