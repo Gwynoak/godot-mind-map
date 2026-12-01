@@ -94,11 +94,24 @@ static func key_of(scene_root: Node, node: Node) -> String:
 ## Add [param node] (new, not in the tree, already named) as the last child of
 ## [param parent], owned by the edited scene. [param verb] names the action.
 func add_node(scene_root: Node, parent: Node, node: Node, verb: String) -> void:
-	_undo.create_action("Mind Map: %s %s" % [verb, node.name], UndoRedo.MERGE_DISABLE, scene_root)
-	_undo.add_do_method(parent, "add_child", node, true)
-	_undo.add_do_method(node, "set_owner", scene_root)
-	_undo.add_do_reference(node)
-	_undo.add_undo_method(parent, "remove_child", node)
+	var one: Array[Node] = [node]
+	add_nodes(scene_root, parent, one, verb)
+
+
+## Add several new nodes (already uniquely named) as the last children of
+## [param parent], in order, in one undo step.
+func add_nodes(scene_root: Node, parent: Node, nodes: Array[Node], verb: String) -> void:
+	if nodes.is_empty():
+		return
+	var label: String = "Mind Map: %s %s" % [verb, nodes[0].name]
+	if nodes.size() > 1:
+		label = "Mind Map: %s %d nodes" % [verb, nodes.size()]
+	_undo.create_action(label, UndoRedo.MERGE_DISABLE, scene_root)
+	for node: Node in nodes:
+		_undo.add_do_method(parent, "add_child", node, true)
+		_undo.add_do_method(node, "set_owner", scene_root)
+		_undo.add_do_reference(node)
+		_undo.add_undo_method(parent, "remove_child", node)
 	_undo.commit_action()
 
 

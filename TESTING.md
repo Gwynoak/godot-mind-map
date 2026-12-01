@@ -10,11 +10,25 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61 tests).
 
 ---
 
-## v0.6.3: right-click menu: add, instantiate, rename, duplicate, delete (current)
+## v0.6.4: Instantiate Child Scene uses a file dialog (current)
+
+Fixes v0.6.3 item 6: Godot's Quick Open only lists files that have a UID, and the sample scenes have none, so the list was empty.
+
+1. **Tests:** 61 tests, 61 passed.
+2. **Dialog:** right-click `UI` → *Instantiate Child Scene…*. A file dialog titled "Instantiate Child Scene under UI" opens, showing project folders and scene files (`.tscn`, `.scn`, `.res`).
+3. **One scene:** pick `samples/mixed.tscn`, Open. It appears under `UI` as an instance, in the last zone, selected. One Ctrl+Z removes it.
+4. **Several:** open it again, Ctrl/Shift-select `deep.tscn` and `wide.tscn`, Open. Both appear under the node, both selected; one Ctrl+Z removes both. Picking the same scene twice gives unique names (`Name`, `Name2`).
+5. **Cycle:** pick `small.tscn` while editing `small.tscn`: nothing added; the toolbar says it would contain this scene. Pick it together with a valid scene: the valid one is added, the toolbar names the skipped one.
+6. **Cancel:** open the dialog and cancel: nothing changes; a later *Add Child Node…* still targets the right parent.
+7. **Remembers folder:** the dialog reopens in the last folder used.
+
+---
+
+## v0.6.3: right-click menu: add, instantiate, rename, duplicate, delete
 
 Setup: `samples/small.tscn`, Mind Map tab. After each change, check the Scene dock matches and Ctrl+Z / Ctrl+Shift+Z undo/redo it in one step (Edit menu shows "Mind Map: …").
 
