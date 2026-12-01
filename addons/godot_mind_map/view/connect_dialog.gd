@@ -1,0 +1,264 @@
+@tool
+extends ConfirmationDialog
+## "Connect a Signal" popup for a map connect-drag (v0.7.1): pick one of the
+## source's signals and the receiving method on the target (existing, or a
+## new one that gets a stub). Like Godot's own Connect dialog, cut down.
+
+const MethodStub := preload("../core/method_stub.gd")
+
+## OK pressed with a valid choice.
+signal connection_chosen(signal_name: String, method_name: String, flags: int, go_to: bool)
+
+var _source: Node = null
+var _target: Node = null
+var _header: Label
+var _filter: LineEdit
+var _signals: ItemList
+var _method: LineEdit
+var _pick: Button
+var _status: Label
+var _deferred: CheckBox
+var _one_shot: CheckBox
+var _go_to: CheckBox
+# The method name still follows the selected signal until the user types.
+var _method_auto: bool = true
+
+
+func _init() -> void:
+	title = "Connect a Signal"
+	ok_button_text = "Connect"
+	min_size = Vector2i(760, 440)
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 8)
+	add_child(root)
+	_header = Label.new()
+	root.add_child(_header)
+	var cols := HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 12)
+	root.add_child(cols)
+
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.4
+	cols.add_child(left)
+	var sig_label := Label.new()
+	sig_label.text = "Signal"
+	left.add_child(sig_label)
+	_filter = LineEdit.new()
+	_filter.placeholder_text = "Filter signals"
+	_filter.clear_button_enabled = true
+	_filter.text_changed.connect(_on_filter_changed)
+	left.add_child(_filter)
+	_signals = ItemList.new()
+	_signals.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_signals.item_selected.connect(_on_signal_selected)
+	_signals.item_activated.connect(_on_signal_activated)
+	left.add_child(_signals)
+
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(right)
+	var m_label := Label.new()
+	m_label.text = "Receiver method"
+	right.add_child(m_label)
+	var m_row := HBoxContainer.new()
+	right.add_child(m_row)
+	_method = LineEdit.new()
+	_method.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_method.text_changed.connect(_on_method_typed)
+	_method.text_submitted.connect(_on_method_submitted)
+	m_row.add_child(_method)
+	_pick = Button.new()
+	_pick.text = "Pick…"
+	_pick.tooltip_text = "Choose an existing method of the receiver"
+	_pick.pressed.connect(_on_pick_pressed)
+	m_row.add_child(_pick)
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.custom_minimum_size = Vector2(260, 0)
+	right.add_child(_status)
+	right.add_child(HSeparator.new())
+	_deferred = CheckBox.new()
+	_deferred.text = "Deferred"
+	_deferred.tooltip_text = "Call the method at idle time (CONNECT_DEFERRED)"
+	right.add_child(_deferred)
+	_one_shot = CheckBox.new()
+	_one_shot.text = "One Shot"
+	_one_shot.tooltip_text = "Disconnect after the first emission (CONNECT_ONE_SHOT)"
+	right.add_child(_one_shot)
+	_go_to = CheckBox.new()
+	_go_to.text = "Go to method after connecting"
+	right.add_child(_go_to)
+	confirmed.connect(_on_confirmed)
+
+
+## Fill the dialog for a connection from [param source] to [param target].
+func open_for(source: Node, target: Node) -> void:
+	_source = source
+	_target = target
+	_header.text = "From  %s  →  to  %s" % [source.name, target.name]
+	_filter.text = ""
+	_method.text = ""
+	_method_auto = true
+	_deferred.button_pressed = false
+	_one_shot.button_pressed = false
+	_fill_signals()
+	_validate()
+	popup_centered()
+	_filter.grab_focus.call_deferred()
+
+
+## Signals of the source, grouped like the Node dock: its script's, then each
+## engine class from the most derived up.
+func _fill_signals() -> void:
+	_signals.clear()
+	var needle: String = _filter.text.strip_edges().to_lower()
+	var groups: Array = []
+	var script: Script = _source.get_script() as Script
+	if script != null:
+		var label: String = script.resource_path.get_file()
+		groups.append([label if label != "" else "Script", script.get_script_signal_list()])
+	var cls: String = _source.get_class()
+	while cls != "":
+		groups.append([cls, ClassDB.class_get_signal_list(cls, true)])
+		cls = ClassDB.get_parent_class(cls)
+	for group: Array in groups:
+		var shown: Array[Dictionary] = []
+		for sig: Dictionary in group[1]:
+			if needle == "" or String(sig["name"]).to_lower().contains(needle):
+				shown.append(sig)
+		if shown.is_empty():
+			continue
+		var h: int = _signals.add_item(String(group[0]))
+		_signals.set_item_disabled(h, true)
+		_signals.set_item_selectable(h, false)
+		_signals.set_item_custom_fg_color(h, Color(1, 1, 1, 0.5))
+		for sig: Dictionary in shown:
+			var text: String = "    %s(%s)" % [sig["name"], MethodStub.params_text(sig.get("args", []))]
+			var k: int = _signals.add_item(text)
+			_signals.set_item_metadata(k, sig)
+	_validate()
+
+
+func _selected_signal() -> Dictionary:
+	var picked: PackedInt32Array = _signals.get_selected_items()
+	if picked.is_empty():
+		return {}
+	var meta: Variant = _signals.get_item_metadata(picked[0])
+	return meta if meta is Dictionary else {}
+
+
+func _on_filter_changed(_text: String) -> void:
+	var keep: String = String(_selected_signal().get("name", ""))
+	_fill_signals()
+	for k: int in _signals.item_count:
+		var meta: Variant = _signals.get_item_metadata(k)
+		if meta is Dictionary and String((meta as Dictionary)["name"]) == keep:
+			_signals.select(k)
+	_validate()
+
+
+func _on_signal_selected(_index: int) -> void:
+	if _method_auto:
+		_method.text = _default_name()
+	_validate()
+
+
+func _on_signal_activated(_index: int) -> void:
+	_on_signal_selected(_index)
+	if not get_ok_button().disabled:
+		_on_confirmed()
+		hide()
+
+
+func _on_method_typed(_text: String) -> void:
+	_method_auto = false
+	_validate()
+
+
+func _on_method_submitted(_text: String) -> void:
+	if not get_ok_button().disabled:
+		_on_confirmed()
+		hide()
+
+
+func _on_pick_pressed() -> void:
+	EditorInterface.popup_method_selector(_target, _on_method_picked, _method.text)
+
+
+func _on_method_picked(method_name: String) -> void:
+	if method_name == "":
+		return
+	_method.text = method_name
+	_method_auto = false
+	_validate()
+
+
+func _default_name() -> String:
+	var sig: String = String(_selected_signal().get("name", ""))
+	if sig == "":
+		return ""
+	if _source == _target:
+		var self_template: String = String(ProjectSettings.get_setting(
+				"editor/naming/default_signal_callback_to_self_name", "_on_{signal_name}"))
+		return MethodStub.default_method_name(self_template, String(_source.name), sig)
+	var template: String = String(ProjectSettings.get_setting(
+			"editor/naming/default_signal_callback_name", "_on_{node_name}_{signal_name}"))
+	return MethodStub.default_method_name(template, String(_source.name), sig)
+
+
+## True when the receiver already has [param method_name] (script or engine).
+func target_has_method(method_name: String) -> bool:
+	var script: Script = _target.get_script() as Script
+	if script is GDScript and MethodStub.has_function((script as GDScript).source_code, method_name):
+		return true
+	return _target.has_method(method_name)
+
+
+func _validate() -> void:
+	var ok: bool = false
+	var sig: Dictionary = _selected_signal()
+	var method_name: String = _method.text.strip_edges()
+	var script: Script = null if _target == null else _target.get_script() as Script
+	if _source == null or _target == null:
+		_status.text = ""
+	elif sig.is_empty():
+		_status.text = "Pick a signal of %s." % _source.name
+	elif method_name == "" or not method_name.is_valid_identifier():
+		_status.text = "Enter a valid method name."
+	elif _source.is_connected(String(sig["name"]), Callable(_target, method_name)):
+		_status.text = "Already connected: %s.%s → %s.%s()." % [_source.name, sig["name"], _target.name, method_name]
+	elif target_has_method(method_name):
+		_status.text = "Uses the existing method %s() on %s." % [method_name, _target.name]
+		ok = true
+	elif script is GDScript:
+		var where: String = script.resource_path.get_file() if script.resource_path != "" else "the built-in script"
+		_status.text = "%s() doesn't exist yet: a stub will be added to %s." % [method_name, where]
+		ok = true
+	elif script == null:
+		_status.text = "%s has no script. Attach one, or pick an existing method with Pick…." % _target.name
+	else:
+		_status.text = "%s() doesn't exist, and stubs can only be added to GDScript." % method_name
+	get_ok_button().disabled = not ok
+
+
+func _on_confirmed() -> void:
+	var sig: Dictionary = _selected_signal()
+	var method_name: String = _method.text.strip_edges()
+	if sig.is_empty() or method_name == "" or get_ok_button().disabled:
+		return
+	var flags: int = 0
+	if _deferred.button_pressed:
+		flags |= Object.CONNECT_DEFERRED
+	if _one_shot.button_pressed:
+		flags |= Object.CONNECT_ONE_SHOT
+	connection_chosen.emit(String(sig["name"]), method_name, flags, _go_to.button_pressed)
+
+
+## Signal info (name, args) of [param signal_name] on the source.
+func signal_info(signal_name: String) -> Dictionary:
+	for sig: Dictionary in _source.get_signal_list():
+		if String(sig["name"]) == signal_name:
+			return sig
+	return {}

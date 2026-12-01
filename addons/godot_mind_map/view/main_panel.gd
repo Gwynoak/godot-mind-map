@@ -11,6 +11,8 @@ signal select_requested(node: Node, additive: bool)
 signal clear_selection_requested
 
 const SceneModel := preload("../core/scene_model.gd")
+const MethodStub := preload("../core/method_stub.gd")
+const ConnectDialog := preload("connect_dialog.gd")
 const LayoutEngine := preload("../core/layout_engine.gd")
 const LayoutStore := preload("../core/layout_store.gd")
 const EditCommands := preload("../edit/edit_commands.gd")
@@ -38,6 +40,10 @@ var _menu: PopupMenu
 var _menu_node: Node = null
 var _pending_parent: Node = null
 var _alert_dialog: AcceptDialog = null
+## Connect-drag popup (v0.7.1) and the two nodes it's for.
+var _connect_dialog: ConnectDialog = null
+var _connect_source: Node = null
+var _connect_target: Node = null
 ## Inline rename box and the node being renamed.
 var _rename_edit: LineEdit
 var _rename_node: Node = null
@@ -121,6 +127,8 @@ func _init() -> void:
 	_canvas.context_requested.connect(_on_context_requested)
 	_canvas.shortcut_pressed.connect(_on_shortcut_pressed)
 	_canvas.link_hovered.connect(_on_link_hovered)
+	_canvas.connect_requested.connect(_on_connect_requested)
+	_canvas.connect_mode_changed.connect(_on_connect_mode_changed)
 	_menu = PopupMenu.new()
 	_menu.id_pressed.connect(_on_menu_id)
 	add_child(_menu)
@@ -468,6 +476,100 @@ func _finish_rename(commit: bool) -> void:
 
 # --- Signal links (v0.7) ---------------------------------------------------
 
+# Connect by drag (v0.7.1) ---------------------------------------------------
+
+func _on_connect_mode_changed(on: bool) -> void:
+	if on:
+		_status.text = "Connect mode (C held): drag from the node that sends the signal to the node that receives it"
+	else:
+		_update_status(-1)
+
+
+func _on_connect_requested(from: int, to: int) -> void:
+	if _model == null or _commands == null:
+		return
+	var a: Variant = _model.nodes[from]
+	var b: Variant = _model.nodes[to]
+	if not is_instance_valid(a) or not is_instance_valid(b):
+		return
+	_connect_source = a
+	_connect_target = b
+	if _connect_dialog == null:
+		_connect_dialog = ConnectDialog.new()
+		_connect_dialog.connection_chosen.connect(_on_connection_chosen)
+		add_child(_connect_dialog)
+	_connect_dialog.open_for(_connect_source, _connect_target)
+
+
+func _on_connection_chosen(signal_name: String, method_name: String, flags: int, go_to: bool) -> void:
+	var a: Variant = _connect_source
+	var b: Variant = _connect_target
+	if not is_instance_valid(a) or not is_instance_valid(b) or not _in_scene(a) or not _in_scene(b):
+		return
+	var source: Node = a
+	var target: Node = b
+	var note: String = ""
+	if not _connect_dialog.target_has_method(method_name):
+		var sig: Dictionary = _connect_dialog.signal_info(signal_name)
+		var params: String = MethodStub.params_text(sig.get("args", []))
+		var added: String = _add_stub(target, method_name, params)
+		if added == "":
+			_alert("Couldn't add %s() to %s's script." % [method_name, target.name])
+			return
+		note = "  ·  added %s() to %s" % [method_name, added]
+	_commands.connect_signal(_model.root, source, signal_name, target, method_name, flags)
+	refresh_requested.emit()
+	_status.text = "Connected %s.%s → %s.%s()%s" % [source.name, signal_name, target.name, method_name, note]
+	if go_to:
+		_go_to_method(target, method_name)
+
+
+## Append a stub for [param method_name] to [param target]'s GDScript.
+## If the script is open in the Script editor, the stub goes into its text
+## (unsaved, like Godot's Connect dialog); otherwise into the file, which is
+## saved. Returns where it went, or "" on failure.
+func _add_stub(target: Node, method_name: String, params: String) -> String:
+	var script: GDScript = target.get_script() as GDScript
+	if script == null:
+		return ""
+	var label: String = script.resource_path.get_file() if script.resource_path != "" else "the built-in script"
+	var editor: ScriptEditor = EditorInterface.get_script_editor()
+	if editor.get_open_scripts().has(script):
+		# Focus its tab so the current editor is that script, insert, come back.
+		EditorInterface.edit_script(script)
+		var current: ScriptEditorBase = editor.get_current_editor()
+		var code: CodeEdit = null if current == null else current.get_base_editor() as CodeEdit
+		EditorInterface.set_main_screen_editor("Mind Map")
+		if code == null:
+			return ""
+		var last: int = code.get_line_count() - 1
+		code.insert_text(MethodStub.stub_suffix(code.text, method_name, params), last, code.get_line(last).length())
+		return label + " (unsaved, open in the Script editor)"
+	script.source_code += MethodStub.stub_suffix(script.source_code, method_name, params)
+	var path: String = script.resource_path
+	if path != "" and not path.contains("::"):
+		if ResourceSaver.save(script) != OK:
+			return ""
+	else:
+		EditorInterface.mark_scene_as_unsaved()
+	script.reload(true)
+	return label
+
+
+## Open the receiver's script at [param method_name].
+func _go_to_method(target: Node, method_name: String) -> void:
+	var script: Script = target.get_script() as Script
+	if script == null:
+		return
+	var line: int = 1
+	var lines: PackedStringArray = script.source_code.split("\n")
+	for k: int in lines.size():
+		if MethodStub.has_function(lines[k], method_name):
+			line = k + 1
+			break
+	EditorInterface.edit_script(script, line)
+
+
 func _on_signals_toggled(on: bool) -> void:
 	_canvas.set_show_signals(on)
 
@@ -494,7 +596,7 @@ func _on_link_hovered(link: int) -> void:
 
 
 func _mode_hint() -> String:
-	return "drag a child into a numbered zone to reorder, hold R while dragging to reparent, right-click to add/rename/duplicate/delete, violet arrows are signals"
+	return "drag a child into a numbered zone to reorder, hold R while dragging to reparent, right-click to add/rename/duplicate/delete, hold C and drag between nodes to connect a signal"
 
 
 func _on_hovered_changed(index: int) -> void:

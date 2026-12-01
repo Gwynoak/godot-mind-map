@@ -1,8 +1,10 @@
 extends "res://tests/test_base.gd"
 ## v0.7: saved signal connections in the model, filtered mapping, link geometry.
+## v0.7.1: method stub helpers.
 
 const SceneModel := preload("res://addons/godot_mind_map/core/scene_model.gd")
 const LayoutEngine := preload("res://addons/godot_mind_map/core/layout_engine.gd")
+const MethodStub := preload("res://addons/godot_mind_map/core/method_stub.gd")
 
 
 func _add(parent: Node, node_name: String, owner_node: Node) -> Node:
@@ -109,3 +111,48 @@ func test_self_loop_and_hit_distance() -> void:
 	var line := PackedVector2Array([Vector2(0, 0), Vector2(100, 0)])
 	check(is_equal_approx(LayoutEngine.distance_to_polyline(Vector2(50, 7), line), 7.0), "distance to segment")
 	check(is_equal_approx(LayoutEngine.distance_to_polyline(Vector2(110, 0), line), 10.0), "distance past the end")
+
+
+func test_default_method_names() -> void:
+	var t: String = "_on_{node_name}_{signal_name}"
+	check(MethodStub.default_method_name(t, "Pause", "pressed") == "_on_pause_pressed", "snake-cased node name")
+	check(MethodStub.default_method_name(t, "HealthBar", "value_changed") == "_on_health_bar_value_changed", "PascalCase → snake")
+	check(MethodStub.default_method_name(t, "Enemy 2", "hit") == "_on_enemy_2_hit", "space becomes _")
+	check(MethodStub.default_method_name("_on_{signal_name}", "Player", "ready") == "_on_ready", "self template")
+	check(MethodStub.default_method_name("{nodeName}_{signal_name}", "health_bar", "x") == "healthBar_x", "camelCase variant")
+
+
+func test_params_text() -> void:
+	var args: Array = [
+		{"name": "viewport", "type": TYPE_OBJECT, "class_name": "Node"},
+		{"name": "event", "type": TYPE_OBJECT, "class_name": "InputEvent"},
+		{"name": "shape_idx", "type": TYPE_INT, "class_name": ""},
+		{"name": "", "type": TYPE_NIL, "class_name": ""},
+		{"name": "thing", "type": TYPE_OBJECT, "class_name": ""},
+	]
+	var text: String = MethodStub.params_text(args)
+	check(text == "viewport: Node, event: InputEvent, shape_idx: int, arg3: Variant, thing: Object", text)
+	check(MethodStub.params_text([]) == "", "no args")
+
+
+func test_indent_and_function_lookup() -> void:
+	check(MethodStub.indent_of("extends Node\n\nfunc a() -> void:\n\tpass\n") == "\t", "tabs")
+	check(MethodStub.indent_of("extends Node\nfunc a():\n    pass\n") == "    ", "four spaces")
+	check(MethodStub.indent_of("extends Node\n") == "\t", "default tab")
+	var src: String = "extends Node\n\nfunc _on_x() -> void:\n\tpass\n\nstatic func helper(a: int) -> int:\n\treturn a\n"
+	check(MethodStub.has_function(src, "_on_x"), "finds func")
+	check(MethodStub.has_function(src, "helper"), "finds static func")
+	check(not MethodStub.has_function(src, "_on"), "no partial match")
+	check(not MethodStub.has_function("# func ghost():", "ghost"), "ignores comments")
+
+
+func test_stub_suffix() -> void:
+	var src: String = "extends Node\n"
+	var out: String = src + MethodStub.stub_suffix(src, "_on_a_b", "x: int")
+	check(out == "extends Node\n\n\nfunc _on_a_b(x: int) -> void:\n\tpass # Replace with function body.\n", out)
+	var src2: String = "extends Node\n\n\n"
+	var out2: String = src2 + MethodStub.stub_suffix(src2, "f", "")
+	check(out2 == "extends Node\n\n\nfunc f() -> void:\n\tpass # Replace with function body.\n", "no extra blank lines")
+	var src3: String = "extends Node"
+	check((src3 + MethodStub.stub_suffix(src3, "f", "")).begins_with("extends Node\n\n\nfunc f()"), "no trailing newline")
+	check(MethodStub.stub_suffix("", "f", "") == "func f() -> void:\n\tpass # Replace with function body.\n", "empty script")

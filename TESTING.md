@@ -10,11 +10,33 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69 tests).
 
 ---
 
-## v0.7: signal connections drawn on the map (current)
+## v0.7.1: connect signals by dragging (hold C) (current)
+
+Setup: `samples/small.tscn`, Mind Map tab. Close `sample_script.gd` in the Script editor for items 2–7 (item 8 covers the open case).
+
+1. **Tests:** 69 tests, 69 passed.
+2. **Gesture:** click the map, hold **C**: the toolbar says Connect mode. Press on `Pause`, drag: a violet arrow follows the mouse with a ring on `Pause`. Over another node it snaps to it with a ring there. Release on empty space: nothing happens.
+3. **Dialog:** hold C, drag `Score` → `Level`, release. *Connect a Signal* opens: "From Score → to Level"; signals grouped `Label`, `Control`, `CanvasItem`, `Node`, `Object` with argument types; filter box works.
+4. **Default name:** pick `resized()`: the method fills in `_on_score_resized`; the note says a stub will be added to `sample_script.gd`. Connect.
+5. **Result:** a `Score → Level` arrow appears right away; toolbar: "Connected Score.resized → Level._on_score_resized() · added … to sample_script.gd". Open `sample_script.gd`: the new function is at the end with two blank lines before it, tab-indented, `-> void`, `pass # Replace with function body.`
+6. **Args typed:** connect `Player`'s `input_event` to `Level` with a new name `_on_player_input_2`: the stub is `func _on_player_input_2(viewport: Node, event: InputEvent, shape_idx: int) -> void:`.
+7. **Existing method:** connect `Pause` `toggled` → `Level`, press *Pick…*, choose `_on_pause_pressed`: note says it uses the existing method; nothing is added to the script.
+8. **Script open in the editor:** open `sample_script.gd` in the Script editor, come back to the map, connect `Score` `visibility_changed` → `Level` with a new method. The view flicks to Script and back; the stub is in the open script (tab shows unsaved). Save it.
+9. **Rules:** connect into `Score` (no script) with a new name: Connect is greyed, note says to attach a script or pick a method. Pick an existing engine method (e.g. `hide`) instead: allowed. Re-connecting the same signal + method: greyed "Already connected".
+10. **Self connection:** hold C, drag `Player` onto itself: dialog opens; default name follows `_on_{signal_name}`. Connect: a loop appears.
+11. **Options:** connect with Deferred + One Shot; check in the Node dock that the connection has those flags.
+12. **Undo:** Ctrl+Z removes the last connection (arrow gone within ~0.5 s); Ctrl+Shift+Z brings it back. (A created stub stays in the script, as with Godot's own dialog.)
+13. **Go to method:** tick *Go to method after connecting*, connect: the Script editor opens at the function.
+14. **Cancel paths:** release C mid-drag: the drag continues until mouse release. Alt-tab mid-drag: drag cancelled. Esc / Cancel in the dialog: nothing connected.
+15. **Save/reload:** save the scene, Scene → Reload Saved Scene: new connections are still there (arrows shown).
+
+---
+
+## v0.7: signal connections drawn on the map
 
 Read-only this version; connecting by drag is v0.7.1. `samples/small.tscn` now has 5 saved connections (if you saved changes to `small.tscn` during earlier tests, discard them before pulling, or Git will refuse).
 Setup: `samples/small.tscn`, Mind Map tab.

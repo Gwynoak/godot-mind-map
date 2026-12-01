@@ -211,3 +211,17 @@ func delete_nodes(scene_root: Node, scene_key: String, doomed: Array[Node]) -> v
 		_undo.add_undo_method(_store, "put_branch", scene_key, key, _store.branch_data(scene_key, key))
 		_undo.add_undo_reference(n)
 	_undo.commit_action()
+
+
+# --- Signals (v0.7.1) --------------------------------------------------------
+
+## Connect [param source]'s [param signal_name] to [param method_name] on
+## [param target], saved with the scene (CONNECT_PERSIST is always added).
+func connect_signal(scene_root: Node, source: Node, signal_name: String, target: Node,
+		method_name: String, flags: int) -> void:
+	var callable := Callable(target, method_name)
+	_undo.create_action("Mind Map: Connect %s.%s → %s.%s()" % [source.name, signal_name, target.name, method_name],
+			UndoRedo.MERGE_DISABLE, scene_root)
+	_undo.add_do_method(source, "connect", signal_name, callable, flags | Object.CONNECT_PERSIST)
+	_undo.add_undo_method(source, "disconnect", signal_name, callable)
+	_undo.commit_action()

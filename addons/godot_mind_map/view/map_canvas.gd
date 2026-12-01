@@ -48,6 +48,10 @@ signal context_requested(index: int, screen_pos: Vector2)
 signal shortcut_pressed(action: String)
 ## The mouse is over signal link [param link] (-1 = none); see link_items().
 signal link_hovered(link: int)
+## Connect mode (hold C): released a connect drag from [param from] on [param to].
+signal connect_requested(from: int, to: int)
+## C held / released.
+signal connect_mode_changed(on: bool)
 
 const SceneModel := preload("../core/scene_model.gd")
 const LayoutEngine := preload("../core/layout_engine.gd")
@@ -86,7 +90,7 @@ const GRAVITY_PAD: float = 18.0
 ## Focus pan speed (1/s); a little slower than node settling.
 const PAN_RATE: float = 10.0
 
-enum Gesture { NONE, PAN, NODE_PRESS, NODE_DRAG, ROTATE }
+enum Gesture { NONE, PAN, NODE_PRESS, NODE_DRAG, ROTATE, CONNECT }
 
 var _model: SceneModel = null
 var _layout: Dictionary = {}
@@ -112,6 +116,11 @@ var _hovered: int = -1
 var _show_signals: bool = true
 var _links: Array[Dictionary] = []
 var _hovered_link: int = -1
+# Connect mode (v0.7.1): C held; while dragging, the node under the mouse
+# (-1 = none) and the mouse position.
+var _connect_mode: bool = false
+var _connect_target: int = -1
+var _connect_pos := Vector2.ZERO
 var _frame_pending: bool = false
 
 var _gesture: Gesture = Gesture.NONE
@@ -250,6 +259,7 @@ func _on_focus_lost() -> void:
 	elif _gesture != Gesture.NONE:
 		_end_gesture()
 	_set_reparent_mode(false)
+	_set_connect_mode(false)
 
 
 ## Highlight [param selected]: index -> 1 (selected node) or 2 (a selected
@@ -488,6 +498,8 @@ func _gui_input(event: InputEvent) -> void:
 				_update_drag(mm.position)
 			Gesture.ROTATE:
 				_update_rotate(mm.position)
+			Gesture.CONNECT:
+				_update_connect(mm.position)
 			_:
 				_update_hover(mm.position)
 	elif event is InputEventKey:
@@ -497,6 +509,9 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 		elif key.keycode == KEY_R and not key.echo:
 			_set_reparent_mode(key.pressed)
+			accept_event()
+		elif key.keycode == KEY_C and not key.echo and not key.is_command_or_control_pressed():
+			_set_connect_mode(key.pressed)
 			accept_event()
 		elif key.pressed and not key.echo and _gesture == Gesture.NONE and _edit_shortcut(key) != "":
 			shortcut_pressed.emit(_edit_shortcut(key))
@@ -513,8 +528,14 @@ func _gui_input(event: InputEvent) -> void:
 func _missed_release(mm: InputEventMouseMotion) -> bool:
 	if _reparent_mode and not Input.is_key_pressed(KEY_R):
 		_set_reparent_mode(false)
+	if _connect_mode and not Input.is_key_pressed(KEY_C):
+		_set_connect_mode(false)
 	var left: bool = (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0
 	match _gesture:
+		Gesture.CONNECT:
+			if not left:
+				_end_gesture()
+				return true
 		Gesture.NODE_DRAG, Gesture.ROTATE:
 			if not left:
 				_cancel_gesture()
@@ -568,6 +589,13 @@ func _on_left_press(pos: Vector2) -> void:
 	_click_target = hit
 	_click_moved = false
 	_press_pos = pos
+	if hit >= 0 and (_connect_mode or Input.is_key_pressed(KEY_C)):
+		# Connect drag: from this node to whichever node it's released on.
+		_gesture = Gesture.CONNECT
+		_press_index = hit
+		_set_hovered_link(-1)
+		_update_connect(pos)
+		return
 	if hit > 0:
 		_gesture = Gesture.NODE_PRESS
 		_press_index = hit
@@ -583,6 +611,12 @@ func _on_left_release() -> void:
 			_finish_drag()
 		Gesture.ROTATE:
 			_finish_rotate()
+		Gesture.CONNECT:
+			var from: int = _press_index
+			var to: int = _connect_target
+			_end_gesture()
+			if to >= 0:
+				connect_requested.emit(from, to)
 		Gesture.NODE_PRESS:
 			var clicked: int = _press_index
 			_end_gesture()
@@ -622,6 +656,53 @@ func _zoom_at(screen_pos: Vector2, factor: float) -> void:
 	_zoom = clampf(_zoom * factor, ZOOM_MIN, ZOOM_MAX)
 	_offset = screen_pos - world * _zoom
 	queue_redraw()
+
+
+# --- Connect mode (v0.7.1) -------------------------------------------------
+
+func _set_connect_mode(on: bool) -> void:
+	if on == _connect_mode:
+		return
+	_connect_mode = on
+	# A connect drag already under way carries on until the mouse is released.
+	connect_mode_changed.emit(on)
+	queue_redraw()
+
+
+func _update_connect(pos: Vector2) -> void:
+	_connect_pos = pos
+	_connect_target = hit_test(pos)
+	queue_redraw()
+
+
+## Live arrow from the source to the mouse (or the node under it), with a
+## ring on the source and the target.
+func _draw_connect_preview() -> void:
+	var a: int = _press_index
+	if a < 0 or a >= _display.size():
+		return
+	var col: Color = _style.signal_color
+	var src: Vector2 = to_screen(_display[a])
+	var ra: float = _radii[a] * _zoom
+	draw_arc(src, ra + 4.0, 0.0, TAU, 48, col, 2.0, true)
+	var pts := PackedVector2Array()
+	if _connect_target == a:
+		pts = LayoutEngine.self_loop(src, ra)
+	elif _connect_target >= 0:
+		var dst: Vector2 = to_screen(_display[_connect_target])
+		var rb: float = _radii[_connect_target] * _zoom
+		draw_arc(dst, rb + 4.0, 0.0, TAU, 48, col, 2.0, true)
+		pts = LayoutEngine.link_curve(src, dst, ra + 2.0, rb + 3.0)
+	else:
+		pts = LayoutEngine.link_curve(src, _connect_pos, ra + 2.0, 0.0)
+	if pts.size() < 2:
+		return
+	draw_polyline(pts, col, 2.5, true)
+	var tip: Vector2 = pts[pts.size() - 1]
+	var dir: Vector2 = (tip - pts[pts.size() - 2]).normalized()
+	var left: Vector2 = tip - dir * 9.0 + dir.orthogonal() * 5.0
+	var right: Vector2 = tip - dir * 9.0 - dir.orthogonal() * 5.0
+	draw_colored_polygon(PackedVector2Array([tip, left, right]), col)
 
 
 # --- Signal cross-links (v0.7) ---------------------------------------------
@@ -984,6 +1065,7 @@ func _end_gesture() -> void:
 	_reparent_target = -1
 	_reparent_slot = -1
 	_receivers = PackedByteArray()
+	_connect_target = -1
 	_gesture = Gesture.NONE
 	_press_index = -1
 	_drag_order = -1
@@ -1042,6 +1124,8 @@ func _draw() -> void:
 
 	if _show_signals and not _links.is_empty():
 		_draw_signal_links(view)
+	if _gesture == Gesture.CONNECT:
+		_draw_connect_preview()
 
 	# Nodes.
 	for i: int in n:
