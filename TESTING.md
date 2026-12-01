@@ -10,11 +10,24 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61 tests).
 
 ---
 
-## v0.6.5: sample scenes get UIDs (current)
+## v0.6.6: Instantiate uses Godot's Quick Open again, with Godot's error popups (current)
+
+Setup: `samples/small.tscn` open, Mind Map tab.
+
+1. **Tests:** 61 tests, 61 passed.
+2. **Same dialog as the Scene dock:** right-click `UI` on the map → *Instantiate Child Scene…*. Godot's Quick Open ("Instantiate Scene" / scene search) opens, listing the samples, same as the Scene dock's own.
+3. **Instantiate:** pick `deep.tscn`. It appears under `UI` (instance badge, last zone, selected). One Ctrl+Z removes it.
+4. **Recursion popup:** pick `small.tscn` (the open scene). A popup says *Cannot instantiate the scene 'res://samples/small.tscn' because the current scene exists within one of its nodes.* Nothing is added.
+5. **Nested recursion:** pick `mixed.tscn` (it contains `small.tscn`). Same popup, nothing added. Compare with the Scene dock doing the same: same message.
+6. **Cancel:** open Quick Open and press Esc: nothing changes.
+
+---
+
+## v0.6.5: sample scenes get UIDs
 
 The sample `.tscn` files had no `uid=` in their header, so Godot's own Quick Open lists (including the Scene dock's *Instantiate Child Scene*) skipped them. Each sample now has a UID, and `mixed.tscn` references its instanced scenes by UID too. No plugin code changed apart from the version.
 

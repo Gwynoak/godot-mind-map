@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
 ## v0.6.3: add/rename/duplicate/delete helpers: rules, top-level filter,
-## reserved names, dependency paths, branch layout data.
+## reserved names, cyclic instancing check, branch layout data.
 
 const SceneModel := preload("res://addons/godot_mind_map/core/scene_model.gd")
 const LayoutStore := preload("res://addons/godot_mind_map/core/layout_store.gd")
@@ -68,12 +68,13 @@ func test_unique_name_with_reserved() -> void:
 	root.free()
 
 
-func test_dependency_path() -> void:
-	check(SceneModel.dependency_path("uid://abc::PackedScene::res://a/b.tscn") == "res://a/b.tscn", "uid form")
-	check(SceneModel.dependency_path("uid://abc::::res://a/b.tscn") == "res://a/b.tscn", "empty type")
-	check(SceneModel.dependency_path("res://plain.png") == "res://plain.png", "plain path")
-	check(not SceneModel.would_cycle("res://samples/small.tscn", ""), "unsaved scene: no cycle")
-	check(SceneModel.would_cycle("res://x.tscn", "res://x.tscn"), "itself is a cycle")
+func test_contains_scene() -> void:
+	var root: Node = _scene()
+	check(SceneModel.contains_scene(root, "res://samples/small.tscn"), "finds a nested instance")
+	check(not SceneModel.contains_scene(root, "res://other.tscn"), "absent scene")
+	root.scene_file_path = "res://self.tscn"
+	check(SceneModel.contains_scene(root, "res://self.tscn"), "the node itself counts")
+	root.free()
 
 
 func test_branch_data_round_trip() -> void:

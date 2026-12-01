@@ -235,32 +235,14 @@ static func editable_top_level(scene_root: Node, picked: Array[Node]) -> Array[N
 	return keep
 
 
-## The file path in one ResourceLoader.get_dependencies() entry
-## ("uid://…::Type::res://path" or a plain path).
-static func dependency_path(entry: String) -> String:
-	var at: int = entry.rfind("::")
-	return entry.substr(at + 2) if at >= 0 else entry
-
-
-## True when instancing [param scene_path] into the scene at
-## [param edited_path] would make the scene contain itself.
-static func would_cycle(scene_path: String, edited_path: String) -> bool:
-	if edited_path == "":
-		return false
-	var seen: Dictionary = {}
-	var todo: PackedStringArray = [scene_path]
-	while not todo.is_empty():
-		var p: String = todo[todo.size() - 1]
-		todo.remove_at(todo.size() - 1)
-		if p == edited_path:
+## True when [param node] or anything inside it is an instance of the scene
+## at [param scene_path] (Godot's own cyclic-instancing check).
+static func contains_scene(node: Node, scene_path: String) -> bool:
+	if node.scene_file_path == scene_path:
+		return true
+	for c: Node in node.get_children(true):
+		if contains_scene(c, scene_path):
 			return true
-		if seen.has(p) or seen.size() > 512:
-			continue
-		seen[p] = true
-		if not (p.get_extension() in ["tscn", "scn"]):
-			continue
-		for e: String in ResourceLoader.get_dependencies(p):
-			todo.append(dependency_path(e))
 	return false
 
 

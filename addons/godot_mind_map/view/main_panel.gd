@@ -37,7 +37,7 @@ var _commands: EditCommands = null
 var _menu: PopupMenu
 var _menu_node: Node = null
 var _pending_parent: Node = null
-var _scene_dialog: EditorFileDialog = null
+var _alert_dialog: AcceptDialog = null
 ## Inline rename box and the node being renamed.
 var _rename_edit: LineEdit
 var _rename_node: Node = null
@@ -345,61 +345,48 @@ static func _new_node_of(type_name: String) -> Node:
 	return node
 
 
-## A file dialog, not Quick Open: Quick Open only lists files that have a
-## UID, so scenes saved without one (hand-written or older) never show up.
+## Godot's own Quick Open for scenes, like the Scene dock's Instantiate Child
+## Scene. (It only lists files that have a UID.)
 func _instantiate_under(parent: Node) -> void:
 	_pending_parent = parent
-	if _scene_dialog == null:
-		_scene_dialog = EditorFileDialog.new()
-		_scene_dialog.file_mode = EditorFileDialog.FILE_MODE_OPEN_FILES
-		_scene_dialog.access = EditorFileDialog.ACCESS_RESOURCES
-		for ext: String in ResourceLoader.get_recognized_extensions_for_type("PackedScene"):
-			_scene_dialog.add_filter("*." + ext)
-		_scene_dialog.files_selected.connect(_on_scenes_chosen)
-		_scene_dialog.canceled.connect(_on_scene_dialog_canceled)
-		add_child(_scene_dialog)
-	_scene_dialog.title = "Instantiate Child Scene under %s" % parent.name
-	_scene_dialog.popup_centered_ratio(0.55)
+	EditorInterface.popup_quick_open(_on_scene_chosen, [&"PackedScene"])
 
 
-func _on_scene_dialog_canceled() -> void:
-	_pending_parent = null
-
-
-## Instantiate every chosen scene under the waiting parent, in one undo step.
-func _on_scenes_chosen(paths: PackedStringArray) -> void:
+func _on_scene_chosen(path: String) -> void:
 	var pending: Variant = _pending_parent
 	_pending_parent = null
-	if not is_instance_valid(pending) or _model == null or _commands == null:
+	if path == "" or not is_instance_valid(pending) or _model == null or _commands == null:
 		return
 	var parent: Node = pending
 	if not _in_scene(parent):
 		return
-	var made: Array[Node] = []
-	var reserved: Dictionary = {}
-	var problems: PackedStringArray = []
-	for path: String in paths:
-		if SceneModel.would_cycle(path, _model.root.scene_file_path):
-			problems.append("%s would contain this scene" % path.get_file())
-			continue
-		var packed: PackedScene = load(path) as PackedScene
-		if packed == null:
-			problems.append("%s isn't a scene" % path.get_file())
-			continue
-		var node: Node = packed.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
-		if node == null:
-			problems.append("%s can't be instantiated" % path.get_file())
-			continue
-		node.scene_file_path = path
-		node.name = SceneModel.unique_child_name(parent, String(node.name), null, reserved)
-		reserved[String(node.name)] = true
-		made.append(node)
-	if not made.is_empty():
-		_commands.add_nodes(_model.root, parent, made, "Instantiate")
-		for k: int in made.size():
-			select_requested.emit(made[k], k > 0)
-	if not problems.is_empty():
-		_status.text = "Not instantiated: " + ", ".join(problems)
+	# Same checks and messages as the Scene dock (SceneTreeDock::_perform_instantiate_scenes).
+	var packed: PackedScene = load(path) as PackedScene
+	if packed == null:
+		_alert("Error loading scene from %s" % path)
+		return
+	var node: Node = packed.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	if node == null:
+		_alert("Error instantiating scene from %s" % path)
+		return
+	var edited_path: String = _model.root.scene_file_path
+	if edited_path != "" and SceneModel.contains_scene(node, edited_path):
+		node.free()
+		_alert("Cannot instantiate the scene '%s' because the current scene exists within one of its nodes." % path)
+		return
+	node.scene_file_path = path
+	node.name = SceneModel.unique_child_name(parent, String(node.name))
+	_commands.add_node(_model.root, parent, node, "Instantiate")
+	select_requested.emit(node, false)
+
+
+## A modal message box, like the editor's own error popups.
+func _alert(text: String) -> void:
+	if _alert_dialog == null:
+		_alert_dialog = AcceptDialog.new()
+		add_child(_alert_dialog)
+	_alert_dialog.dialog_text = text
+	_alert_dialog.popup_centered.call_deferred()
 
 
 func _duplicate(picked: Array[Node]) -> void:
