@@ -74,10 +74,6 @@ func _init() -> void:
 	_pick.tooltip_text = "Choose an existing method of the receiver"
 	_pick.pressed.connect(_on_pick_pressed)
 	m_row.add_child(_pick)
-	_status = Label.new()
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.custom_minimum_size = Vector2(260, 0)
-	right.add_child(_status)
 	right.add_child(HSeparator.new())
 	_deferred = CheckBox.new()
 	_deferred.text = "Deferred"
@@ -90,6 +86,12 @@ func _init() -> void:
 	_go_to = CheckBox.new()
 	_go_to.text = "Go to method after connecting"
 	right.add_child(_go_to)
+	# Why Connect is (or isn't) available, full width under the lists.
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.custom_minimum_size = Vector2(0, 44)
+	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	root.add_child(_status)
 	confirmed.connect(_on_confirmed)
 
 
@@ -106,7 +108,9 @@ func open_for(source: Node, target: Node) -> void:
 	_fill_signals()
 	_validate()
 	popup_centered()
-	_filter.grab_focus.call_deferred()
+	# Focus a button, not a text field or the list: C is usually still held
+	# from the drag and would type into them (or jump the list's search).
+	get_cancel_button().grab_focus.call_deferred()
 
 
 ## Signals of the source, grouped like the Node dock: its script's, then each
@@ -241,6 +245,16 @@ func _validate() -> void:
 	else:
 		_status.text = "%s() doesn't exist, and stubs can only be added to GDScript." % method_name
 	get_ok_button().disabled = not ok
+	var theme: Theme = EditorInterface.get_editor_theme()
+	var good := Color(0.45, 0.85, 0.5)
+	var bad := Color(1.0, 0.7, 0.3)
+	if theme != null:
+		good = theme.get_color("success_color", "Editor")
+		bad = theme.get_color("warning_color", "Editor")
+	if _status.text != "":
+		_status.text = ("✔ " if ok else "⚠ ") + _status.text
+	_status.add_theme_color_override("font_color", good if ok else bad)
+	get_ok_button().tooltip_text = "" if ok else _status.text
 
 
 func _on_confirmed() -> void:

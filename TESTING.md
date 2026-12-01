@@ -10,11 +10,24 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69 tests).
 
 ---
 
-## v0.7.1: connect signals by dragging (hold C) (current)
+## v0.7.2: Connect dialog fixes (current)
+
+Fixes from the v0.7.1 test. v0.7.1 items still apply.
+
+1. **Tests:** 69 tests, 69 passed.
+2. **No typing on open:** hold C, drag `Score` → `Level`, release and keep holding C a moment. The filter box stays empty (no "cccc"); the Cancel button has focus.
+3. **Reason shown:** with no signal picked, the bottom of the dialog shows an orange ⚠ line "Pick a signal of Score." Hover the greyed Connect button: same text as a tooltip.
+4. **Each reason:** try a duplicate (`Pause` `pressed` → `Level` `_on_pause_pressed`) → ⚠ "Already connected…"; a new method on `Score` (no script) → ⚠ "Score has no script…"; an invalid name like `1abc` → ⚠ "Enter a valid method name." A valid choice turns the line green ✔ ("Uses the existing method…" / "…a stub will be added…").
+5. **Go to method:** tick *Go to method after connecting*, connect `Score` `resized` → `Level` with a new name. The editor switches to the Script tab with `sample_script.gd` open at the new function. Repeat with an existing method: it opens at that one.
+6. **Back to normal:** return to the Mind Map tab: no stray connect mode (a plain click selects, a drag reorders).
+
+---
+
+## v0.7.1: connect signals by dragging (hold C)
 
 Setup: `samples/small.tscn`, Mind Map tab. Close `sample_script.gd` in the Script editor for items 2–7 (item 8 covers the open case).
 

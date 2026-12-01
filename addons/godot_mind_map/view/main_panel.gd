@@ -521,7 +521,8 @@ func _on_connection_chosen(signal_name: String, method_name: String, flags: int,
 	refresh_requested.emit()
 	_status.text = "Connected %s.%s → %s.%s()%s" % [source.name, signal_name, target.name, method_name, note]
 	if go_to:
-		_go_to_method(target, method_name)
+		# After the dialog has closed, or the switch can be undone by its focus return.
+		_go_to_method.call_deferred(target, method_name)
 
 
 ## Append a stub for [param method_name] to [param target]'s GDScript.
@@ -567,7 +568,10 @@ func _go_to_method(target: Node, method_name: String) -> void:
 		if MethodStub.has_function(lines[k], method_name):
 			line = k + 1
 			break
+	# edit_script() only opens the script in the Script editor; it doesn't
+	# switch the main screen to it.
 	EditorInterface.edit_script(script, line)
+	EditorInterface.set_main_screen_editor("Script")
 
 
 func _on_signals_toggled(on: bool) -> void:
