@@ -10,11 +10,31 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69 tests).
 
 ---
 
-## v0.7.2: Connect dialog fixes (current)
+## v0.7.3: edit connections from the arrows (current)
+
+Setup: `samples/small.tscn` (fresh from Git, with its 5 connections), Mind Map tab.
+
+1. **Tests:** 69 tests, 69 passed.
+2. **Menu, one connection:** right-click the `Enemy1 → Player` arrow. A menu shows a greyed title `Enemy1.mouse_entered → Player._on_enemy_near()`, then *Go to Method*, *Edit Connection…*, *Disconnect*. Right-clicking a node still shows the node menu.
+3. **Go to Method:** choose it: the Script tab opens `sample_script.gd` at `_on_enemy_near`.
+4. **Disconnect:** right-click the arrow → *Disconnect*: the arrow disappears right away; toolbar confirms. Ctrl+Z: back (Node dock shows it again). Ctrl+Shift+Z: gone again. Undo once more to restore it.
+5. **Several on one arrow:** right-click the `Pause → Level ×2` arrow: one submenu per connection (`Pause.pressed → …`, `Pause.button_down → …`) each with the three actions, then *Disconnect All (2)*. Disconnect All removes both in one undo step.
+6. **Edit:** right-click `Player → Level` → *Edit Connection…*: the dialog is titled *Edit Connection*, button *Save*, with `input_event` selected and `_on_player_input` filled in. The line says "No changes yet" and Save is greyed.
+7. **Edit options only:** tick *Deferred*: line says "Saves the new options", Save enabled. Save: Node dock shows the connection as deferred. Ctrl+Z restores it as before.
+8. **Edit method:** edit again, type a new method name `_on_player_input_new`: the stub note appears; Save. The arrow stays, hover shows the new method, the stub is in the script. One Ctrl+Z puts the old connection back (the stub stays, as with connecting).
+9. **Edit signal:** edit `Enemy1 → Player`, pick `mouse_exited` instead: saved as `Enemy1.mouse_exited → Player._on_enemy_near()`.
+10. **Self loop:** right-click the loop on `Player`: same menu for `Player.mouse_entered → Player._on_mouse_entered()`.
+11. **Inherited:** in `mixed.tscn` with `LevelA` editable and expanded, right-click a dashed arrow inside it: *Go to Method* works; *Edit* and *Disconnect* are greyed (hover: saved in an instanced scene).
+12. **Collapsed:** collapse `Enemies`, right-click the dashed `Enemies → Player` arrow: the menu names the real `Enemy1…` connection and Disconnect works.
+13. **Engine method:** connect something to an engine method (e.g. `Score` `resized` → `Pause` `hide` via *Pick…*), then *Go to Method* on it: the toolbar explains it isn't in a script; nothing opens.
+
+---
+
+## v0.7.2: Connect dialog fixes
 
 Fixes from the v0.7.1 test. v0.7.1 items still apply.
 

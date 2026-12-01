@@ -22,6 +22,8 @@ var _one_shot: CheckBox
 var _go_to: CheckBox
 # The method name still follows the selected signal until the user types.
 var _method_auto: bool = true
+# Edit mode (v0.7.3): the connection being edited ({} = a new connection).
+var _editing: Dictionary = {}
 
 
 func _init() -> void:
@@ -83,6 +85,8 @@ func _init() -> void:
 	_one_shot.text = "One Shot"
 	_one_shot.tooltip_text = "Disconnect after the first emission (CONNECT_ONE_SHOT)"
 	right.add_child(_one_shot)
+	_deferred.toggled.connect(_on_option_toggled)
+	_one_shot.toggled.connect(_on_option_toggled)
 	_go_to = CheckBox.new()
 	_go_to.text = "Go to method after connecting"
 	right.add_child(_go_to)
@@ -96,16 +100,28 @@ func _init() -> void:
 
 
 ## Fill the dialog for a connection from [param source] to [param target].
-func open_for(source: Node, target: Node) -> void:
+## With [param existing] ({signal, method, flags}) it edits that connection.
+func open_for(source: Node, target: Node, existing: Dictionary = {}) -> void:
 	_source = source
 	_target = target
+	_editing = existing
+	var editing: bool = not existing.is_empty()
+	title = "Edit Connection" if editing else "Connect a Signal"
+	ok_button_text = "Save" if editing else "Connect"
 	_header.text = "From  %s  →  to  %s" % [source.name, target.name]
 	_filter.text = ""
-	_method.text = ""
-	_method_auto = true
-	_deferred.button_pressed = false
-	_one_shot.button_pressed = false
+	_method.text = String(existing.get("method", ""))
+	_method_auto = not editing
+	var flags: int = int(existing.get("flags", 0))
+	_deferred.button_pressed = (flags & Object.CONNECT_DEFERRED) != 0
+	_one_shot.button_pressed = (flags & Object.CONNECT_ONE_SHOT) != 0
 	_fill_signals()
+	if editing:
+		for k: int in _signals.item_count:
+			var meta: Variant = _signals.get_item_metadata(k)
+			if meta is Dictionary and String((meta as Dictionary)["name"]) == String(existing["signal"]):
+				_signals.select(k)
+				_signals.ensure_current_is_visible()
 	_validate()
 	popup_centered()
 	# Focus a button, not a text field or the list: C is usually still held
@@ -176,6 +192,10 @@ func _on_signal_activated(_index: int) -> void:
 		hide()
 
 
+func _on_option_toggled(_on: bool) -> void:
+	_validate()
+
+
 func _on_method_typed(_text: String) -> void:
 	_method_auto = false
 	_validate()
@@ -231,6 +251,10 @@ func _validate() -> void:
 		_status.text = "Pick a signal of %s." % _source.name
 	elif method_name == "" or not method_name.is_valid_identifier():
 		_status.text = "Enter a valid method name."
+	elif _is_unchanged(String(sig["name"]), method_name):
+		ok = _flags_changed()
+		_status.text = "Saves the new options." if ok \
+				else "No changes yet: pick another signal or method, or change the options."
 	elif _source.is_connected(String(sig["name"]), Callable(_target, method_name)):
 		_status.text = "Already connected: %s.%s → %s.%s()." % [_source.name, sig["name"], _target.name, method_name]
 	elif target_has_method(method_name):
@@ -268,6 +292,27 @@ func _on_confirmed() -> void:
 	if _one_shot.button_pressed:
 		flags |= Object.CONNECT_ONE_SHOT
 	connection_chosen.emit(String(sig["name"]), method_name, flags, _go_to.button_pressed)
+
+
+## True in edit mode when the signal and method are the edited connection's.
+func _is_unchanged(signal_name: String, method_name: String) -> bool:
+	return not _editing.is_empty() and signal_name == String(_editing["signal"]) \
+			and method_name == String(_editing["method"])
+
+
+func _flags_changed() -> bool:
+	var old: int = int(_editing.get("flags", 0)) & (Object.CONNECT_DEFERRED | Object.CONNECT_ONE_SHOT)
+	var now: int = 0
+	if _deferred.button_pressed:
+		now |= Object.CONNECT_DEFERRED
+	if _one_shot.button_pressed:
+		now |= Object.CONNECT_ONE_SHOT
+	return old != now
+
+
+## The connection being edited ({} when connecting a new one).
+func editing() -> Dictionary:
+	return _editing
 
 
 ## Signal info (name, args) of [param signal_name] on the source.

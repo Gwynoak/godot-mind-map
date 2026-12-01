@@ -44,6 +44,9 @@ var _alert_dialog: AcceptDialog = null
 var _connect_dialog: ConnectDialog = null
 var _connect_source: Node = null
 var _connect_target: Node = null
+## Arrow right-click menu (v0.7.3) and the connections it offers, by index.
+var _link_menu: PopupMenu
+var _link_menu_items: Array[Dictionary] = []
 ## Inline rename box and the node being renamed.
 var _rename_edit: LineEdit
 var _rename_node: Node = null
@@ -129,6 +132,10 @@ func _init() -> void:
 	_canvas.link_hovered.connect(_on_link_hovered)
 	_canvas.connect_requested.connect(_on_connect_requested)
 	_canvas.connect_mode_changed.connect(_on_connect_mode_changed)
+	_canvas.link_context_requested.connect(_on_link_context_requested)
+	_link_menu = PopupMenu.new()
+	_link_menu.id_pressed.connect(_on_link_menu_id)
+	add_child(_link_menu)
 	_menu = PopupMenu.new()
 	_menu.id_pressed.connect(_on_menu_id)
 	add_child(_menu)
@@ -494,11 +501,15 @@ func _on_connect_requested(from: int, to: int) -> void:
 		return
 	_connect_source = a
 	_connect_target = b
+	_ensure_connect_dialog()
+	_connect_dialog.open_for(_connect_source, _connect_target)
+
+
+func _ensure_connect_dialog() -> void:
 	if _connect_dialog == null:
 		_connect_dialog = ConnectDialog.new()
 		_connect_dialog.connection_chosen.connect(_on_connection_chosen)
 		add_child(_connect_dialog)
-	_connect_dialog.open_for(_connect_source, _connect_target)
 
 
 func _on_connection_chosen(signal_name: String, method_name: String, flags: int, go_to: bool) -> void:
@@ -517,9 +528,15 @@ func _on_connection_chosen(signal_name: String, method_name: String, flags: int,
 			_alert("Couldn't add %s() to %s's script." % [method_name, target.name])
 			return
 		note = "  ·  added %s() to %s" % [method_name, added]
-	_commands.connect_signal(_model.root, source, signal_name, target, method_name, flags)
+	var old: Dictionary = _connect_dialog.editing()
+	if old.is_empty():
+		_commands.connect_signal(_model.root, source, signal_name, target, method_name, flags)
+		_status.text = "Connected %s.%s → %s.%s()%s" % [source.name, signal_name, target.name, method_name, note]
+	else:
+		_commands.replace_connection(_model.root, source, target, String(old["signal"]), String(old["method"]),
+				int(old["flags"]), signal_name, method_name, flags)
+		_status.text = "Updated %s.%s → %s.%s()%s" % [source.name, signal_name, target.name, method_name, note]
 	refresh_requested.emit()
-	_status.text = "Connected %s.%s → %s.%s()%s" % [source.name, signal_name, target.name, method_name, note]
 	if go_to:
 		# After the dialog has closed, or the switch can be undone by its focus return.
 		_go_to_method.call_deferred(target, method_name)
@@ -574,6 +591,115 @@ func _go_to_method(target: Node, method_name: String) -> void:
 	EditorInterface.set_main_screen_editor("Script")
 
 
+# Arrow menu (v0.7.3) ---------------------------------------------------------
+
+enum LinkAction { GO_TO, EDIT, DISCONNECT }
+const LINK_ACTIONS: int = 3
+const LINK_DISCONNECT_ALL: int = 100000
+
+
+## The real nodes of a model connection (rolled-up ends resolve to the real
+## nodes through their instance ids), or [] when either is gone.
+func _connection_nodes(conn: Dictionary) -> Array[Node]:
+	var a: Object = instance_from_id(int(conn.get("from_id", 0)))
+	var b: Object = instance_from_id(int(conn.get("to_id", 0)))
+	var out: Array[Node] = []
+	if a is Node and b is Node and _in_scene(a as Node) and _in_scene(b as Node):
+		out.append(a as Node)
+		out.append(b as Node)
+	return out
+
+
+func _connection_label(conn: Dictionary) -> String:
+	return "%s.%s → %s.%s()" % [conn["from_name"], conn["signal"], conn["to_name"], conn["method"]]
+
+
+func _on_link_context_requested(link: int, screen_pos: Vector2) -> void:
+	_link_menu_items = _canvas.link_items(link)
+	if _link_menu_items.is_empty() or _model == null:
+		return
+	for child: Node in _link_menu.get_children():
+		_link_menu.remove_child(child)
+		child.queue_free()
+	_link_menu.clear()
+	var many: bool = _link_menu_items.size() > 1
+	for k: int in _link_menu_items.size():
+		var conn: Dictionary = _link_menu_items[k]
+		var target_menu: PopupMenu = _link_menu
+		if many:
+			target_menu = PopupMenu.new()
+			target_menu.id_pressed.connect(_on_link_menu_id)
+			_link_menu.add_submenu_node_item(_connection_label(conn), target_menu)
+		else:
+			_link_menu.add_item(_connection_label(conn))
+			_link_menu.set_item_disabled(_link_menu.item_count - 1, true)
+			_link_menu.add_separator()
+		var base: int = k * LINK_ACTIONS
+		target_menu.add_item("Go to Method", base + LinkAction.GO_TO)
+		target_menu.add_item("Edit Connection…", base + LinkAction.EDIT)
+		target_menu.add_item("Disconnect", base + LinkAction.DISCONNECT)
+		var owned: bool = bool(conn["owned"])
+		target_menu.set_item_disabled(target_menu.get_item_index(base + LinkAction.EDIT), not owned)
+		target_menu.set_item_disabled(target_menu.get_item_index(base + LinkAction.DISCONNECT), not owned)
+		if not owned:
+			target_menu.set_item_tooltip(target_menu.get_item_index(base + LinkAction.DISCONNECT),
+					"Saved in an instanced scene: edit it there")
+	if many:
+		_link_menu.add_separator()
+		var owned_count: int = 0
+		for conn: Dictionary in _link_menu_items:
+			if bool(conn["owned"]):
+				owned_count += 1
+		_link_menu.add_item("Disconnect All (%d)" % owned_count, LINK_DISCONNECT_ALL)
+		_link_menu.set_item_disabled(_link_menu.get_item_index(LINK_DISCONNECT_ALL), owned_count == 0)
+	_link_menu.reset_size()
+	_link_menu.position = Vector2i(_canvas.get_screen_position() + screen_pos)
+	_link_menu.popup()
+
+
+func _on_link_menu_id(id: int) -> void:
+	if _model == null or _commands == null:
+		return
+	if id == LINK_DISCONNECT_ALL:
+		var batch: Array[Dictionary] = []
+		for conn: Dictionary in _link_menu_items:
+			var ends: Array[Node] = _connection_nodes(conn)
+			if bool(conn["owned"]) and ends.size() == 2:
+				batch.append({"source": ends[0], "target": ends[1], "signal": conn["signal"],
+						"method": conn["method"], "flags": conn["flags"]})
+		_commands.disconnect_many(_model.root, batch)
+		refresh_requested.emit()
+		_status.text = "Disconnected %d connections" % batch.size()
+		return
+	@warning_ignore("integer_division")
+	var k: int = id / LINK_ACTIONS
+	if k < 0 or k >= _link_menu_items.size():
+		return
+	var conn: Dictionary = _link_menu_items[k]
+	var ends: Array[Node] = _connection_nodes(conn)
+	if ends.size() != 2:
+		_status.text = "That connection's nodes are gone"
+		return
+	match id % LINK_ACTIONS:
+		LinkAction.GO_TO:
+			if ends[1].get_script() == null or not MethodStub.has_function(
+					(ends[1].get_script() as Script).source_code, String(conn["method"])):
+				_status.text = "%s() isn't in %s's script (an engine method or missing)" % [conn["method"], ends[1].name]
+				return
+			_go_to_method(ends[1], String(conn["method"]))
+		LinkAction.EDIT:
+			_connect_source = ends[0]
+			_connect_target = ends[1]
+			_ensure_connect_dialog()
+			_connect_dialog.open_for(ends[0], ends[1],
+					{"signal": conn["signal"], "method": conn["method"], "flags": conn["flags"]})
+		LinkAction.DISCONNECT:
+			_commands.disconnect_signal(_model.root, ends[0], String(conn["signal"]), ends[1],
+					String(conn["method"]), int(conn["flags"]))
+			refresh_requested.emit()
+			_status.text = "Disconnected " + _connection_label(conn)
+
+
 func _on_signals_toggled(on: bool) -> void:
 	_canvas.set_show_signals(on)
 
@@ -600,7 +726,7 @@ func _on_link_hovered(link: int) -> void:
 
 
 func _mode_hint() -> String:
-	return "drag a child into a numbered zone to reorder, hold R while dragging to reparent, right-click to add/rename/duplicate/delete, hold C and drag between nodes to connect a signal"
+	return "drag a child into a numbered zone to reorder, hold R while dragging to reparent, right-click nodes to add/rename/duplicate/delete, right-click arrows to edit/disconnect, hold C and drag to connect"
 
 
 func _on_hovered_changed(index: int) -> void:

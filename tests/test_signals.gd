@@ -51,6 +51,11 @@ func test_collects_saved_connections_only() -> void:
 					and c["method"] == "get_name" and c["owned"] == true and c["from_name"] == "A1"
 	check(found, "A1.renamed → B.get_name() recorded with indices and names")
 	for c: Dictionary in m.connections:
+		if c["signal"] == "renamed":
+			check(c["from_id"] == root.get_node("A/A1").get_instance_id() and c["to_id"] == root.get_node("B").get_instance_id(),
+					"instance ids recorded")
+			check((int(c["flags"]) & CONNECT_PERSIST) != 0, "flags recorded")
+	for c: Dictionary in m.connections:
 		if c["from_name"] == "Inner":
 			check(c["owned"] == false, "connection inside an instance is not owned")
 	check(m.collect_connections().hash() == m.connections_at_build, "hash stable without changes")

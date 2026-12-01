@@ -25,6 +25,7 @@ var source_index := PackedInt32Array()
 ## { "from": int, "to": int, "signal": String, "method": String,
 ##   "owned": bool (both ends belong to the edited scene itself),
 ##   "from_name" / "to_name": the real nodes' names,
+##   "from_id" / "to_id": their instance ids, "flags": the connect flags,
 ##   "hidden": bool (filtered models: an end was rolled up into a collapsed
 ##   ancestor) }. Index order: by target node, then Godot's order.
 var connections: Array[Dictionary] = []
@@ -129,6 +130,8 @@ func collect_connections() -> Array[Dictionary]:
 				"from": i, "to": j, "signal": String(sig.get_name()),
 				"method": String(cb.get_method()), "owned": owned, "hidden": false,
 				"from_name": String(source_node.name), "to_name": String(target.name),
+				"from_id": source.get_instance_id(), "to_id": target.get_instance_id(),
+				"flags": int(c.get("flags", 0)),
 			})
 	return out
 

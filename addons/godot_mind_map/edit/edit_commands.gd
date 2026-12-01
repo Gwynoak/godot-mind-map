@@ -225,3 +225,44 @@ func connect_signal(scene_root: Node, source: Node, signal_name: String, target:
 	_undo.add_do_method(source, "connect", signal_name, callable, flags | Object.CONNECT_PERSIST)
 	_undo.add_undo_method(source, "disconnect", signal_name, callable)
 	_undo.commit_action()
+
+
+## Remove a saved connection (undo restores it with its flags).
+func disconnect_signal(scene_root: Node, source: Node, signal_name: String, target: Node,
+		method_name: String, flags: int) -> void:
+	var callable := Callable(target, method_name)
+	_undo.create_action("Mind Map: Disconnect %s.%s → %s.%s()" % [source.name, signal_name, target.name, method_name],
+			UndoRedo.MERGE_DISABLE, scene_root)
+	_undo.add_do_method(source, "disconnect", signal_name, callable)
+	_undo.add_undo_method(source, "connect", signal_name, callable, flags | Object.CONNECT_PERSIST)
+	_undo.commit_action()
+
+
+## Swap one saved connection for another between the same two nodes, in one
+## undo step (Edit Connection).
+func replace_connection(scene_root: Node, source: Node, target: Node, old_signal: String,
+		old_method: String, old_flags: int, new_signal: String, new_method: String, new_flags: int) -> void:
+	var old_call := Callable(target, old_method)
+	var new_call := Callable(target, new_method)
+	_undo.create_action("Mind Map: Edit %s.%s → %s.%s()" % [source.name, new_signal, target.name, new_method],
+			UndoRedo.MERGE_DISABLE, scene_root)
+	_undo.add_do_method(source, "disconnect", old_signal, old_call)
+	_undo.add_do_method(source, "connect", new_signal, new_call, new_flags | Object.CONNECT_PERSIST)
+	_undo.add_undo_method(source, "disconnect", new_signal, new_call)
+	_undo.add_undo_method(source, "connect", old_signal, old_call, old_flags | Object.CONNECT_PERSIST)
+	_undo.commit_action()
+
+
+## Disconnect several connections ({source, signal, target, method, flags}
+## dictionaries) in one undo step.
+func disconnect_many(scene_root: Node, items: Array[Dictionary]) -> void:
+	if items.is_empty():
+		return
+	_undo.create_action("Mind Map: Disconnect %d connections" % items.size(), UndoRedo.MERGE_DISABLE, scene_root)
+	for it: Dictionary in items:
+		var source: Node = it["source"]
+		var callable := Callable(it["target"] as Node, String(it["method"]))
+		_undo.add_do_method(source, "disconnect", String(it["signal"]), callable)
+		_undo.add_undo_method(source, "connect", String(it["signal"]), callable,
+				int(it["flags"]) | Object.CONNECT_PERSIST)
+	_undo.commit_action()

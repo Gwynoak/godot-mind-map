@@ -48,6 +48,8 @@ signal context_requested(index: int, screen_pos: Vector2)
 signal shortcut_pressed(action: String)
 ## The mouse is over signal link [param link] (-1 = none); see link_items().
 signal link_hovered(link: int)
+## Right-click on signal link [param link] (v0.7.3).
+signal link_context_requested(link: int, screen_pos: Vector2)
 ## Connect mode (hold C): released a connect drag from [param from] on [param to].
 signal connect_requested(from: int, to: int)
 ## C held / released.
@@ -469,7 +471,12 @@ func _gui_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			if mb.pressed and _gesture == Gesture.NONE and _model != null:
 				grab_focus()
-				context_requested.emit(hit_test(mb.position), mb.position)
+				var node_hit: int = hit_test(mb.position)
+				var link_hit: int = link_hit_test(mb.position) if node_hit < 0 else -1
+				if link_hit >= 0:
+					link_context_requested.emit(link_hit, mb.position)
+				else:
+					context_requested.emit(node_hit, mb.position)
 			accept_event()
 		elif mb.button_index == MOUSE_BUTTON_MIDDLE:
 			if mb.pressed:
