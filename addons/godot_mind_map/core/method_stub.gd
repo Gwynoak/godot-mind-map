@@ -73,3 +73,12 @@ static func stub_suffix(source: String, method_name: String, params: String) -> 
 		lead = "\n".repeat(maxi(0, 3 - trailing))
 	return "%sfunc %s(%s) -> void:\n%spass # Replace with function body.\n" % [
 			lead, method_name, params, indent_of(source)]
+
+
+## Where the Scene dock would suggest a new script for a node: next to the
+## scene, named after the node in snake_case ("res://" for an unsaved scene).
+static func default_script_path(scene_path: String, node_name: String) -> String:
+	var folder: String = scene_path.get_base_dir() if scene_path != "" else "res://"
+	if folder == "" or folder == "res:":
+		folder = "res://"
+	return folder.path_join(_identifier(node_name.replace(" ", "_")).to_snake_case() + ".gd")

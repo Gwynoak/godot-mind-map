@@ -48,6 +48,8 @@ signal context_requested(index: int, screen_pos: Vector2)
 signal shortcut_pressed(action: String)
 ## The mouse is over signal link [param link] (-1 = none); see link_items().
 signal link_hovered(link: int)
+## The script badge of node [param index] was clicked (v0.7.4).
+signal script_badge_clicked(index: int)
 ## Right-click on signal link [param link] (v0.7.3).
 signal link_context_requested(link: int, screen_pos: Vector2)
 ## Connect mode (hold C): released a connect drag from [param from] on [param to].
@@ -449,6 +451,23 @@ func _button_hit(pos: Vector2) -> int:
 	return -1
 
 
+## Node whose script badge (top-right of the circle) is under [param pos], or -1.
+func _script_badge_hit(pos: Vector2) -> int:
+	if _model == null:
+		return -1
+	for i: int in range(_display.size() - 1, -1, -1):
+		if _model.has_script[i] != 1:
+			continue
+		var r: float = _radii[i] * _zoom
+		if r < BADGE_MIN_PX:
+			continue
+		var s: float = clampf(r * 0.45, 10.0, 24.0)
+		var p: Vector2 = to_screen(_display[i]) + Vector2(r * 0.75, -r * 0.75)
+		if pos.distance_to(p) <= s * 0.65 + 2.0:
+			return i
+	return -1
+
+
 # --- Input ----------------------------------------------------------------
 
 func _gui_input(event: InputEvent) -> void:
@@ -587,6 +606,11 @@ func _on_left_press(pos: Vector2) -> void:
 	if button > 0:
 		_gesture = Gesture.NONE
 		collapse_toggled.emit(button)
+		return
+	var badge: int = _script_badge_hit(pos)
+	if badge >= 0 and not (_connect_mode or Input.is_key_pressed(KEY_C)):
+		_gesture = Gesture.NONE
+		script_badge_clicked.emit(badge)
 		return
 	if _has_fan(_handle_owner) and pos.distance_to(_handle_screen_pos(_handle_owner)) <= HANDLE_RADIUS_PX:
 		_gesture = Gesture.ROTATE

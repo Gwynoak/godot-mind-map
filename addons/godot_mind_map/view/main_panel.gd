@@ -47,11 +47,14 @@ var _connect_target: Node = null
 ## Arrow right-click menu (v0.7.3) and the connections it offers, by index.
 var _link_menu: PopupMenu
 var _link_menu_items: Array[Dictionary] = []
+## Godot's script-create dialog (v0.7.4) and the node it attaches to.
+var _script_dialog: ScriptCreateDialog = null
+var _script_target: Node = null
 ## Inline rename box and the node being renamed.
 var _rename_edit: LineEdit
 var _rename_node: Node = null
 
-enum MenuId { ADD_CHILD, INSTANTIATE, RENAME, DUPLICATE, DELETE }
+enum MenuId { ADD_CHILD, INSTANTIATE, RENAME, DUPLICATE, DELETE, OPEN_SCRIPT, ATTACH_SCRIPT, DETACH_SCRIPT }
 
 
 func _init() -> void:
@@ -133,6 +136,7 @@ func _init() -> void:
 	_canvas.connect_requested.connect(_on_connect_requested)
 	_canvas.connect_mode_changed.connect(_on_connect_mode_changed)
 	_canvas.link_context_requested.connect(_on_link_context_requested)
+	_canvas.script_badge_clicked.connect(_on_script_badge_clicked)
 	_link_menu = PopupMenu.new()
 	_link_menu.id_pressed.connect(_on_link_menu_id)
 	add_child(_link_menu)
@@ -264,6 +268,15 @@ func _on_context_requested(index: int, screen_pos: Vector2) -> void:
 	_menu.add_item("Duplicate %d Nodes" % picked.size() if many else "Duplicate", MenuId.DUPLICATE,
 			(KEY_MASK_CMD_OR_CTRL | KEY_D) as Key)
 	_menu.add_item("Delete %d Nodes" % picked.size() if many else "Delete", MenuId.DELETE, KEY_DELETE)
+	_menu.add_separator()
+	var has_script: bool = node.get_script() != null
+	if has_script:
+		_menu.add_item("Open Script", MenuId.OPEN_SCRIPT)
+		_menu.add_item("Detach Script", MenuId.DETACH_SCRIPT)
+		_menu.set_item_disabled(_menu.get_item_index(MenuId.DETACH_SCRIPT), not _model.can_rename(at))
+	else:
+		_menu.add_item("Attach Script…", MenuId.ATTACH_SCRIPT)
+		_menu.set_item_disabled(_menu.get_item_index(MenuId.ATTACH_SCRIPT), not _model.can_rename(at))
 	var can_add: bool = _model.can_add_child(at)
 	_menu.set_item_disabled(_menu.get_item_index(MenuId.ADD_CHILD), not can_add)
 	_menu.set_item_disabled(_menu.get_item_index(MenuId.INSTANTIATE), not can_add)
@@ -299,6 +312,12 @@ func _on_menu_id(id: int) -> void:
 			_duplicate(_action_nodes(target))
 		MenuId.DELETE:
 			_delete(_action_nodes(target))
+		MenuId.OPEN_SCRIPT:
+			_open_script(target)
+		MenuId.ATTACH_SCRIPT:
+			_attach_script_to(target)
+		MenuId.DETACH_SCRIPT:
+			_detach_script(target)
 
 
 ## Delete / F2 / Ctrl+D on the map act on the editor selection.
@@ -698,6 +717,60 @@ func _on_link_menu_id(id: int) -> void:
 					String(conn["method"]), int(conn["flags"]))
 			refresh_requested.emit()
 			_status.text = "Disconnected " + _connection_label(conn)
+
+
+# Scripts (v0.7.4) -----------------------------------------------------------
+
+func _on_script_badge_clicked(index: int) -> void:
+	if _model == null or index < 0 or index >= _model.size():
+		return
+	var item: Variant = _model.nodes[index]
+	if is_instance_valid(item):
+		_open_script(item)
+
+
+## Show [param node]'s script in the Script tab (like the Scene dock's script icon).
+func _open_script(node: Node) -> void:
+	var script: Script = node.get_script() as Script
+	if script == null:
+		_status.text = "%s has no script" % node.name
+		return
+	EditorInterface.edit_script(script)
+	EditorInterface.set_main_screen_editor("Script")
+
+
+## Godot's own "Attach Node Script" dialog, preset like the Scene dock's.
+func _attach_script_to(node: Node) -> void:
+	if _model == null or _commands == null:
+		return
+	_script_target = node
+	if _script_dialog == null:
+		_script_dialog = ScriptCreateDialog.new()
+		_script_dialog.script_created.connect(_on_script_created)
+		add_child(_script_dialog)
+	var inherits: String = node.get_class()
+	_script_dialog.config(inherits, MethodStub.default_script_path(_model.root.scene_file_path, String(node.name)))
+	_script_dialog.popup_centered()
+
+
+func _on_script_created(script: Script) -> void:
+	var pending: Variant = _script_target
+	_script_target = null
+	if script == null or not is_instance_valid(pending) or not _in_scene(pending):
+		return
+	var node: Node = pending
+	_commands.attach_script(_model.root, node, script)
+	refresh_requested.emit()
+	_status.text = "Attached %s to %s" % [script.resource_path.get_file() if script.resource_path != "" else "a built-in script", node.name]
+	_open_script.call_deferred(node)
+
+
+func _detach_script(node: Node) -> void:
+	if _model == null or _commands == null or node.get_script() == null:
+		return
+	_commands.detach_script(_model.root, node)
+	refresh_requested.emit()
+	_status.text = "Detached the script from %s (Ctrl+Z to undo)" % node.name
 
 
 func _on_signals_toggled(on: bool) -> void:

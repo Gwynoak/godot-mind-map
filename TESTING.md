@@ -10,11 +10,29 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70 tests).
 
 ---
 
-## v0.7.3: edit connections from the arrows (current)
+## v0.7.4: scripts from the map (current)
+
+Setup: `samples/small.tscn`, Mind Map tab. `Level` and `Player` have scripts (badge at the top right of their circles); `Score` has none.
+
+1. **Tests:** 70 tests, 70 passed.
+2. **Badge click:** click the script badge on `Player`: the editor switches to the Script tab with `sample_script.gd`. Back on the map, nothing was dragged or reselected.
+3. **Badge vs node:** click the middle of `Player`: it selects as before (no script opened). Drag from the badge: nothing drags (a badge click is just a click).
+4. **Menu, has script:** right-click `Player`: after Delete there's *Open Script* and *Detach Script*. *Open Script* opens it like the badge.
+5. **Detach:** *Detach Script* on `Player`: the badge disappears right away; toolbar confirms. Ctrl+Z: script and badge back. (Its arrows stay.)
+6. **Menu, no script:** right-click `Score`: *Attach Script…*. Godot's *Attach Node Script* dialog opens with *Inherits* = `Label` and path `res://samples/score.gd`.
+7. **Create:** press Create: `score.gd` is created, attached to `Score` (badge appears), and the Script tab opens it. Ctrl+Z on the map detaches it (the file stays on disk, as in Godot).
+8. **Load existing:** *Attach Script…* on another node without one and pick an existing script in the dialog (Load): it's attached.
+9. **Built-in:** attach with *Built-in Script* ticked: works; the status says a built-in script; saving the scene keeps it.
+10. **Not allowed:** inside an editable instance (e.g. `mixed.tscn` → `LevelA` insides), Attach/Detach are greyed; *Open Script* still works for nodes that have one.
+11. **Connect still works:** hold C and drag from a badge: it starts a connect drag (C wins over the badge).
+
+---
+
+## v0.7.3: edit connections from the arrows
 
 Setup: `samples/small.tscn` (fresh from Git, with its 5 connections), Mind Map tab.
 

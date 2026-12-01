@@ -266,3 +266,23 @@ func disconnect_many(scene_root: Node, items: Array[Dictionary]) -> void:
 		_undo.add_undo_method(source, "connect", String(it["signal"]), callable,
 				int(it["flags"]) | Object.CONNECT_PERSIST)
 	_undo.commit_action()
+
+
+# --- Scripts (v0.7.4) --------------------------------------------------------
+
+## Attach [param script] to [param node] (replacing any script it has).
+func attach_script(scene_root: Node, node: Node, script: Script) -> void:
+	var old: Variant = node.get_script()
+	_undo.create_action("Mind Map: Attach Script to %s" % node.name, UndoRedo.MERGE_DISABLE, scene_root)
+	_undo.add_do_method(node, "set_script", script)
+	_undo.add_undo_method(node, "set_script", old)
+	_undo.commit_action()
+
+
+## Remove [param node]'s script (undo puts it back).
+func detach_script(scene_root: Node, node: Node) -> void:
+	var old: Variant = node.get_script()
+	_undo.create_action("Mind Map: Detach Script from %s" % node.name, UndoRedo.MERGE_DISABLE, scene_root)
+	_undo.add_do_method(node, "set_script", null)
+	_undo.add_undo_method(node, "set_script", old)
+	_undo.commit_action()

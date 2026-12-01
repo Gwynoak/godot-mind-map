@@ -161,3 +161,10 @@ func test_stub_suffix() -> void:
 	var src3: String = "extends Node"
 	check((src3 + MethodStub.stub_suffix(src3, "f", "")).begins_with("extends Node\n\n\nfunc f()"), "no trailing newline")
 	check(MethodStub.stub_suffix("", "f", "") == "func f() -> void:\n\tpass # Replace with function body.\n", "empty script")
+
+
+## v0.7.4: default path for a new script.
+func test_default_script_path() -> void:
+	check(MethodStub.default_script_path("res://samples/small.tscn", "HealthBar") == "res://samples/health_bar.gd", "next to the scene")
+	check(MethodStub.default_script_path("res://main.tscn", "Player") == "res://player.gd", "scene in the project root")
+	check(MethodStub.default_script_path("", "Enemy 2") == "res://enemy_2.gd", "unsaved scene → res://")
