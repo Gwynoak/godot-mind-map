@@ -21,7 +21,7 @@ Setup: `samples/small.tscn`, Mind Map tab.
 
 1. **Tests:** 65 tests, 65 passed.
 2. **Arrows:** violet curved arrows: `Pause → Level` (with **×2**), `Player → Level`, `Enemy1 → Player`, and a small loop on `Player` (connected to itself). Arrowheads point at the target; arrows start and stop at the node edges.
-3. **Both directions bow apart:** in the Node dock, connect `Level`'s `ready` to `Pause` (any method; let it create one, or skip if Level has no script… use `Player` → `Pause` instead). Within ~0.5 s an arrow appears, bowing the other way from the existing one.
+3. **Both directions bow apart:** in the Node dock (Signals tab), select `Level`, connect its `ready` signal to `Player`, method `_on_mouse_entered` (already in the sample script). Within ~0.5 s a `Level → Player` arrow appears, bowing the other way from `Player → Level`.
 4. **Hover:** hover the `Pause → Level` arrow: it thickens and the toolbar lists `Pause.pressed → Level._on_pause_pressed()  |  Pause.button_down → Level._on_pause_pressed()`.
 5. **Live update:** disconnect one of those two in the Node dock: within ~0.5 s the ×2 goes away. Ctrl+Z brings it back.
 6. **Collapse:** collapse `Enemies`: the `Enemy1 → Player` arrow now starts at `Enemies`, dashed; hover says an end is inside a collapsed branch. Expand: solid again from `Enemy1`.
