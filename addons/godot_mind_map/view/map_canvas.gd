@@ -364,7 +364,9 @@ func _notification(what: int) -> void:
 			_on_handle = -1
 			_hovered_button = -1
 			_refresh_cursor()
-	elif what == NOTIFICATION_EXIT_TREE:
+	elif what == NOTIFICATION_EXIT_TREE or (what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
+		_on_handle = -1
+		_hovered_button = -1
 		_release_custom_cursor()
 	elif what == NOTIFICATION_FOCUS_EXIT or what == NOTIFICATION_APPLICATION_FOCUS_OUT \
 			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
