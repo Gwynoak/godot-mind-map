@@ -10,11 +10,31 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72, v0.8.1: 75 tests).
 
 ---
 
-## v0.8: free placement inside zones (current)
+## v0.8.1: group move / reparent (current)
+
+Setup: `samples/small.tscn`, Mind Map tab. Select several nodes with Ctrl+click on the map (or in the Scene dock), then drag one of the **selected** nodes.
+
+1. **Tests:** 75 tests, 75 passed.
+2. **Single drag unchanged:** with one node selected (or dragging an unselected node), dragging behaves as in v0.8 (zones, reorder).
+3. **Group pull:** select `Sprite`, `Collision`, `Camera` (under `Player`). Drag `Sprite` towards `Player`: all three move closer together, outlines white; no zone ring; status says "Moving 3 nodes together". Release: they keep the new distance; the order (numbers) doesn't change.
+4. **Different parents:** select `Camera` and `Score`. Drag `Camera` outward: `Score` also moves outward from `UI` by the same amount.
+5. **Free Placement on:** repeat 3 with the toggle on and drag sideways: each member also shifts sideways, staying inside its own zone. Off: they stay at their zone centres (only the distance changes).
+6. **Undo:** one Ctrl+Z puts the whole group back.
+7. **Group reparent:** select `Score` and `Pause`, hold **R** and drag `Score` into `Player`'s range: both move together in formation, ghost chains run from `Player` to each, the slot ring counts both (status "Release to place 2 nodes under Player…"). Release: both become children of `Player`, side by side at the chosen slot, in their old order.
+8. **Undo reparent:** one Ctrl+Z puts both back under `UI` in their original order and names.
+9. **Name clash:** select `Enemy1/Sprite` and `Enemy2/Sprite`, R-drag into `Player` (which has a `Sprite`): they arrive as `Sprite2` and `Sprite3`. Ctrl+Z restores the names.
+10. **Own parent = reorder:** select `Sprite` and `Collision`, R-drag into `Player`'s own range and pick the last slot: they move to the end as a block (`Camera` first).
+11. **Invalid targets:** with a group selected, R-drag: no gravity circle on any member, on anything inside a member's branch, or inside an instance; releasing outside every range cancels (glides back).
+12. **Selected parent + child:** select `Player` and its `Camera`; drag `Player`: only `Player` counts (its branch moves with it anyway; status shows a single-node move).
+13. **Esc / alt-tab:** Esc or leaving the editor mid group drag cancels; everything glides back.
+
+---
+
+## v0.8: free placement inside zones
 
 Setup: `samples/small.tscn`, Mind Map tab. Toolbar: new *Free Placement* toggle (off by default).
 

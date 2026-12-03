@@ -31,6 +31,7 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 | Right-click a violet arrow | *Go to Method*, *Edit Connection…* (same dialog: change signal, method or options), *Disconnect*; a submenu per connection when the arrow has several, plus *Disconnect All*. Undoable; inherited connections can only be viewed |
 | Click a node's script badge (top right) | Opens its script in the Script tab. Right-click a node: *Open Script*, *Attach Script…* (Godot's dialog), *Detach Script* (undoable) |
 | *Free Placement* (toolbar toggle) | On: a dropped node stays where you drop it inside its zone (kept a little away from the zone edges); the order never changes. Off: it glides to the zone centre. Remembered per project |
+| Drag a **selected** node while several are selected | Group move (v0.8.1): they all move together, keeping parents and order (pull them closer to / further from their parents). Hold **R** to reparent them all into one node's range, side by side at the chosen slot. One undo step |
 | Click a node | Select it (Scene dock + Inspector follow). Ctrl/Shift+click adds or removes it |
 | Click empty space | Clear the selection |
 | Select in the Scene dock | The node turns **green** on the map (a collapsed node holding it gets a green halo) |

@@ -380,6 +380,82 @@ static func insert_index_for(others: Array[Node], slot: int) -> int:
 	return others[others.size() - 1].get_index() + 1
 
 
+# --- Group move (v0.8.1) ---------------------------------------------------
+
+## Top level of a group: [param picked] map indices minus the root and any
+## index whose ancestor (via [param parents]) is also picked, in tree order.
+static func group_top_level(picked: PackedInt32Array, parents: PackedInt32Array) -> PackedInt32Array:
+	var chosen: Dictionary = {}
+	for i: int in picked:
+		if i > 0 and i < parents.size():
+			chosen[i] = true
+	var out := PackedInt32Array()
+	for i: int in chosen:
+		var covered: bool = false
+		var up: int = parents[i]
+		while up > 0:
+			if chosen.has(up):
+				covered = true
+				break
+			up = parents[up]
+		if not covered:
+			out.append(i)
+	out.sort()   # map indices are in tree (pre-)order
+	return out
+
+
+## Godot child index where a block of [param members] starts when joining
+## [param dest_children] (all of the new parent's children, in order) at
+## [param slot] among [param others] (its shown children without the members).
+static func block_insert_pos(dest_children: Array[Node], members: Array[Node], others: Array[Node],
+		slot: int) -> int:
+	var base: Array[Node] = []
+	for c: Node in dest_children:
+		if not members.has(c):
+			base.append(c)
+	if others.is_empty() or slot < 0:
+		return base.size()
+	if slot < others.size():
+		return base.find(others[slot])
+	return base.find(others[others.size() - 1]) + 1
+
+
+## Move [param members] (in order) under [param dest] as one block starting
+## at child index [param pos], naming each [param names][k]. Global
+## transforms are kept, like the Scene dock.
+static func move_block(dest: Node, members: Array[Node], names: PackedStringArray, pos: int) -> void:
+	for k: int in members.size():
+		var m: Node = members[k]
+		if m.get_parent() != dest:
+			m.reparent(dest, true)
+		else:
+			dest.move_child(m, -1)
+		if String(m.name) != names[k]:
+			m.name = names[k]
+	for k: int in members.size():
+		dest.move_child(members[k], pos + k)
+
+
+## Undo of move_block: each member back under [param parents][k] at child
+## index [param indices][k] with name [param names][k].
+static func restore_block(members: Array[Node], parents: Array[Node], indices: PackedInt32Array,
+		names: PackedStringArray) -> void:
+	for k: int in members.size():
+		var m: Node = members[k]
+		if m.get_parent() != parents[k]:
+			m.reparent(parents[k], true)
+		else:
+			parents[k].move_child(m, -1)
+		if String(m.name) != names[k]:
+			m.name = names[k]
+	var order: Array[int] = []
+	for k: int in members.size():
+		order.append(k)
+	order.sort_custom(func(a: int, b: int) -> bool: return indices[a] < indices[b])
+	for k: int in order:
+		parents[k].move_child(members[k], indices[k])
+
+
 func _add(node: Node) -> int:
 	var idx: int = nodes.size()
 	nodes.append(node)

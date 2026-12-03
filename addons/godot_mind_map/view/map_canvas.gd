@@ -56,6 +56,10 @@ signal link_context_requested(link: int, screen_pos: Vector2)
 signal connect_requested(from: int, to: int)
 ## C held / released.
 signal connect_mode_changed(on: bool)
+## v0.8.1: a group drag (no R) ended: map index -> new override value.
+signal group_moved(values: Dictionary)
+## v0.8.1: a group R-drag was released in [param target]'s range at [param slot].
+signal group_reparented(members: PackedInt32Array, target: int, slot: int)
 
 const SceneModel := preload("../core/scene_model.gd")
 const LayoutEngine := preload("../core/layout_engine.gd")
@@ -157,6 +161,11 @@ var _last_drag_pos := Vector2.ZERO
 # Reparent mode: 1 where node j can receive the dragged node (built once per
 # drag/mode switch; can_reparent walks the scene tree, too slow per frame).
 var _receivers := PackedByteArray()
+# v0.8.1 group drag: top-level selected nodes moving together (leader = _press_index).
+var _group := PackedInt32Array()
+var _group_start: Dictionary = {}     # index -> (relative angle, distance) at drag start
+var _group_world: Dictionary = {}     # index -> world position at drag start
+var _group_values: Dictionary = {}    # index -> override value being previewed
 # Smooth pan (Focus): target offset while gliding.
 var _pan_target := Vector2.ZERO
 var _pan_animating: bool = false
@@ -894,6 +903,7 @@ func _start_drag() -> void:
 	_drag_order = -1
 	_drag_start_order = _children[_parents[_press_index]].duplicate()
 	_last_drag_pos = _press_pos
+	_build_group()
 	# R may have been pressed before the canvas had focus.
 	if not _reparent_mode and Input.is_key_pressed(KEY_R):
 		_reparent_mode = true
@@ -908,6 +918,9 @@ func _update_drag(screen_pos: Vector2) -> void:
 	var value: Vector2 = LayoutEngine.local_polar(i, _layout, target)
 	var rot: float = _rotation_of(p)
 	value.x = wrapf(value.x - rot, -PI, PI)
+	if not _group.is_empty():
+		_update_group_drag(screen_pos, value)
+		return
 	if _reparent_mode:
 		# Free move: only the dragged branch follows the mouse; siblings stay.
 		_place({i: value}, {}, {i: value.x})
@@ -940,6 +953,80 @@ func _update_drag(screen_pos: Vector2) -> void:
 	queue_redraw()
 
 
+# --- Group drag (v0.8.1) --------------------------------------------------
+
+## Pressed node is selected and at least one other selected node moves with
+## it: remember the group (top level only) and where each member started.
+func _build_group() -> void:
+	_group = PackedInt32Array()
+	_group_start = {}
+	_group_world = {}
+	_group_values = {}
+	if int(_selected.get(_press_index, 0)) != 1:
+		return
+	var picked := PackedInt32Array()
+	for k: Variant in _selected:
+		if int(_selected[k]) == 1:
+			picked.append(int(k))
+	var top: PackedInt32Array = SceneModel.group_top_level(picked, _parents)
+	if top.size() < 2 or not top.has(_press_index):
+		return
+	_group = top
+	for m: int in _group:
+		_group_world[m] = _positions[m]
+		var v: Vector2 = LayoutEngine.local_polar(m, _layout, _positions[m])
+		v.x = wrapf(v.x - _rotation_of(_parents[m]), -PI, PI)
+		_group_start[m] = v
+
+
+## Members of the group being dragged (empty when dragging one node).
+func drag_group() -> PackedInt32Array:
+	return _group
+
+
+## Group drag. Without R: every member keeps its parent and order, and gets
+## the leader's change in distance (and, with Free Placement, in angle, kept
+## inside its own zone). With R: the whole group follows the mouse in
+## formation, and the leader's position picks the range and slot.
+func _update_group_drag(screen_pos: Vector2, value: Vector2) -> void:
+	var i: int = _press_index
+	var extra: Dictionary = {}
+	var rel: Dictionary = {}
+	if _reparent_mode:
+		var delta: Vector2 = to_world(screen_pos) - _grab_offset - Vector2(_group_world[i])
+		for m: int in _group:
+			var v: Vector2 = LayoutEngine.local_polar(m, _layout, Vector2(_group_world[m]) + delta)
+			v.x = wrapf(v.x - _rotation_of(_parents[m]), -PI, PI)
+			extra[m] = v
+			rel[m] = v.x
+	else:
+		if _reparent_target >= 0:
+			_set_reparent_target(i, -1, -1)
+		var lead: Vector2 = _group_start[i]
+		var d_dist: float = value.y - lead.y
+		var d_ang: float = wrapf(value.x - lead.x, -PI, PI)
+		for m: int in _group:
+			var st: Vector2 = _group_start[m]
+			var pm: int = _parents[m]
+			var v := Vector2(st.x, maxf(st.y + d_dist, _radii[pm] + _radii[m] + PARENT_CLEARANCE))
+			if _free_placement:
+				v.x = LayoutEngine.clamp_to_zone(_layout, pm, _children[pm], m, wrapf(st.x + d_ang, -PI, PI))
+				rel[m] = v.x
+			extra[m] = v
+	_place(extra, {}, rel)
+	for m: int in _group:
+		_snap_subtree(m)
+	_start_settle()
+	_group_values = extra
+	_drag_value = value
+	if _reparent_mode:
+		_update_gravity(i)
+	elif _drag_order != -2:
+		_drag_order = -2
+		drag_preview.emit(i, -2)
+	queue_redraw()
+
+
 ## Sibling order at drag start with [param index] moved to slot [param slot].
 func _order_with(index: int, slot: int) -> PackedInt32Array:
 	var out := PackedInt32Array()
@@ -969,12 +1056,14 @@ func _build_receivers(i: int) -> void:
 	var n: int = _display.size()
 	_receivers.resize(n)
 	_receivers.fill(0)
-	if not _model.can_reorder(i):
-		return
-	# Everything in the dragged branch is out; the rest only needs the owner check.
+	var movers: PackedInt32Array = _group if not _group.is_empty() else PackedInt32Array([i])
+	for m: int in movers:
+		if not _model.can_reorder(m):
+			return
+	# Everything in a dragged branch is out; the rest only needs the owner check.
 	var banned := PackedByteArray()
 	banned.resize(n)
-	var stack := PackedInt32Array([i])
+	var stack := movers.duplicate()
 	while not stack.is_empty():
 		var v: int = stack[stack.size() - 1]
 		stack.remove_at(stack.size() - 1)
@@ -982,7 +1071,14 @@ func _build_receivers(i: int) -> void:
 		for c: int in _children[v]:
 			stack.append(c)
 	for j: int in n:
-		if banned[j] == 0 and _can_receive(i, j):
+		if banned[j] != 0:
+			continue
+		var ok: bool = true
+		for m: int in movers:
+			if not _can_receive(m, j):
+				ok = false
+				break
+		if ok:
 			_receivers[j] = 1
 
 
@@ -1017,7 +1113,7 @@ func _update_gravity(i: int) -> void:
 func _slot_siblings(target: int, i: int) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	for c: int in _children[target]:
-		if c != i:
+		if c != i and not _group.has(c):
 			out.append(c)
 	return out
 
@@ -1055,6 +1151,21 @@ func _set_reparent_mode(on: bool) -> void:
 
 func _finish_drag() -> void:
 	var i: int = _press_index
+	if not _group.is_empty():
+		var members: PackedInt32Array = _group
+		if _reparent_mode:
+			var target: int = _reparent_target
+			var slot: int = _reparent_slot
+			if target < 0:
+				_cancel_gesture()
+				return
+			_end_gesture()
+			group_reparented.emit(members, target, slot)
+			return
+		var values: Dictionary = _group_values
+		_end_gesture()
+		group_moved.emit(values)
+		return
 	if _reparent_mode:
 		var target: int = _reparent_target
 		var slot: int = _reparent_slot
@@ -1133,6 +1244,10 @@ func _end_gesture() -> void:
 	_press_index = -1
 	_drag_order = -1
 	_drag_start_order = PackedInt32Array()
+	_group = PackedInt32Array()
+	_group_start = {}
+	_group_world = {}
+	_group_values = {}
 
 
 ## Make [param index] and everything under it drawn exactly at its target.
@@ -1150,7 +1265,7 @@ func _snap_subtree(index: int) -> void:
 
 
 func _is_dragged(i: int) -> bool:
-	return _gesture == Gesture.NODE_DRAG and i == _press_index
+	return _gesture == Gesture.NODE_DRAG and (i == _press_index or _group.has(i))
 
 
 # --- Drawing --------------------------------------------------------------
@@ -1166,7 +1281,7 @@ func _draw() -> void:
 
 	if _reparent_mode:
 		_draw_gravity_ranges()
-	elif _gesture == Gesture.NODE_DRAG:
+	elif _gesture == Gesture.NODE_DRAG and _group.is_empty():
 		_draw_zones(_parents[_press_index], _drag_start_order, _drag_order)
 	elif _gesture == Gesture.ROTATE:
 		_draw_zones(_press_index, _children[_press_index], -1)
@@ -1181,7 +1296,7 @@ func _draw() -> void:
 			continue
 		var width: float = maxf(1.0, _radii[i] * 0.12 * _zoom)
 		var link: Color = _style.link_color
-		if _reparent_mode and _gesture == Gesture.NODE_DRAG and i == _press_index:
+		if _reparent_mode and _is_dragged(i):
 			link.a *= 0.25   # this link may be about to go
 		draw_line(a, b, link, width, true)
 
@@ -1404,19 +1519,21 @@ func _draw_slot_ring(target: int, dragged: int, slot: int) -> void:
 ## Drop-target aura and a dashed "ghost chain" from it to the dragged node.
 func _draw_reparent_preview(target: int, dragged: int) -> void:
 	var tc: Vector2 = to_screen(_display[target])
-	var dc: Vector2 = to_screen(_display[dragged])
 	var tr: float = _radii[target] * _zoom
 	var glow: Color = _style.hover_outline
 	glow.a = 0.25
 	draw_arc(tc, tr + 9.0, 0.0, TAU, 48, glow, 10.0, true)
 	glow.a = 0.85
 	draw_arc(tc, tr + 5.0, 0.0, TAU, 48, glow, 3.0, true)
-	var dir: Vector2 = (dc - tc).normalized()
-	var from: Vector2 = tc + dir * (tr + 5.0)
-	var to: Vector2 = dc - dir * (_radii[dragged] * _zoom)
 	var chain: Color = _style.hover_outline
 	chain.a = 0.8
-	draw_dashed_line(from, to, chain, 2.0, 8.0, true, true)
+	var movers: PackedInt32Array = _group if not _group.is_empty() else PackedInt32Array([dragged])
+	for m: int in movers:
+		var dc: Vector2 = to_screen(_display[m])
+		var dir: Vector2 = (dc - tc).normalized()
+		var from: Vector2 = tc + dir * (tr + 5.0)
+		var to: Vector2 = dc - dir * (_radii[m] * _zoom)
+		draw_dashed_line(from, to, chain, 2.0, 8.0, true, true)
 
 
 ## "+N" pills on collapsed nodes (always), and a "−" on the hovered node.

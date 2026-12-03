@@ -61,6 +61,62 @@ func reparent_node(scene_root: Node, scene_key: String, node: Node, old_path: St
 	_undo.commit_action()
 
 
+## Group move (v0.8.1): store new positions for several nodes in one action.
+## [param items]: {node: Node, path: String, value: Vector2}.
+func move_nodes(scene_root: Node, scene_key: String, items: Array[Dictionary]) -> void:
+	if items.is_empty():
+		return
+	_undo.create_action("Mind Map: Move %d nodes" % items.size(), UndoRedo.MERGE_DISABLE, scene_root)
+	for it: Dictionary in items:
+		var path: String = it["path"]
+		_undo.add_do_method(_store, "set_override", scene_key, path, it["value"])
+		_undo.add_undo_method(_store, "set_override", scene_key, path, _store.get_override(scene_key, path))
+	_undo.commit_action()
+
+
+## Group reparent (v0.8.1): move [param nodes] (tree order) under
+## [param new_parent] as one block starting at child index [param pos], in one
+## action. Nodes that change parent get unique names and lose their own manual
+## position; nodes already under [param new_parent] are just reordered.
+func reparent_nodes(scene_root: Node, scene_key: String, nodes: Array[Node], paths: PackedStringArray,
+		new_parent: Node, pos: int) -> void:
+	var old_parents: Array[Node] = []
+	var old_indices := PackedInt32Array()
+	var old_names := PackedStringArray()
+	var new_names := PackedStringArray()
+	var reserved: Dictionary = {}
+	for m: Node in nodes:
+		old_parents.append(m.get_parent())
+		old_indices.append(m.get_index())
+		old_names.append(String(m.name))
+		var nn: String = String(m.name)
+		if m.get_parent() != new_parent:
+			nn = SceneModel.unique_child_name(new_parent, nn, m, reserved)
+		reserved[nn] = true
+		new_names.append(nn)
+	_undo.create_action("Mind Map: Reparent %d nodes under %s" % [nodes.size(), new_parent.name],
+			UndoRedo.MERGE_DISABLE, scene_root)
+	for k: int in nodes.size():
+		if old_parents[k] != new_parent:
+			_undo.add_do_method(_store, "set_override", scene_key, paths[k], null)
+	_undo.add_do_method(self, "_do_block", new_parent, nodes, new_names, pos)
+	_undo.add_undo_method(self, "_undo_block", nodes, old_parents, old_indices, old_names)
+	for k: int in nodes.size():
+		if old_parents[k] != new_parent:
+			_undo.add_undo_method(_store, "set_override", scene_key, paths[k],
+					_store.get_override(scene_key, paths[k]))
+	_undo.commit_action()
+
+
+func _do_block(dest: Node, members: Array[Node], names: PackedStringArray, pos: int) -> void:
+	SceneModel.move_block(dest, members, names, pos)
+
+
+func _undo_block(members: Array[Node], parents: Array[Node], indices: PackedInt32Array,
+		names: PackedStringArray) -> void:
+	SceneModel.restore_block(members, parents, indices, names)
+
+
 ## Turn a parent's fan of zones so its first zone starts elsewhere (undoable).
 func rotate_fan(scene_root: Node, scene_key: String, node: Node, path: String, new_rotation: float) -> void:
 	var old_value: Variant = _store.get_rotation(scene_key, path)

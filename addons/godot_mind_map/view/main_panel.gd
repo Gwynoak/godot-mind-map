@@ -138,6 +138,8 @@ func _init() -> void:
 	_canvas.node_clicked.connect(_on_node_clicked)
 	_canvas.reparent_preview.connect(_on_reparent_preview)
 	_canvas.node_reparented.connect(_on_node_reparented)
+	_canvas.group_moved.connect(_on_group_moved)
+	_canvas.group_reparented.connect(_on_group_reparented)
 	_canvas.reparent_mode_changed.connect(_on_reparent_mode_changed)
 	_canvas.empty_clicked.connect(_on_empty_clicked)
 	_canvas.context_requested.connect(_on_context_requested)
@@ -949,6 +951,10 @@ func _on_drag_preview(index: int, order_index: int) -> void:
 	if _model == null or not is_instance_valid(_model.nodes[index]):
 		return
 	var node: Node = _model.nodes[index]
+	if order_index == -2:
+		_status.text = "Moving %d nodes together  ·  order stays  ·  hold R to reparent them all  ·  Esc cancels" % \
+				_canvas.drag_group().size()
+		return
 	var siblings: PackedInt32Array = _sibling_list(index)
 	var current: int = siblings.find(index)
 	var count: int = siblings.size()
@@ -991,11 +997,22 @@ func _on_reparent_preview(index: int, target: int, slot: int) -> void:
 	if not is_instance_valid(item):
 		return
 	var node_name: String = String((item as Node).name)
+	var members: PackedInt32Array = _canvas.drag_group()
+	if not members.is_empty():
+		node_name = "%d nodes" % members.size()
 	if target < 0:
 		_status.text = "Reparent mode: move %s into a dashed range  ·  release outside to cancel  ·  Esc cancels" % node_name
 		return
 	var dest: Variant = _model.nodes[target]
 	if not is_instance_valid(dest):
+		return
+	if not members.is_empty():
+		var stay: int = 0
+		for c: int in _model.children[target]:
+			if not members.has(c):
+				stay += 1
+		_status.text = "Release to place %s under %s from child %d (of %d)  ·  Esc cancels" % [
+				node_name, (dest as Node).name, slot + 1, stay + members.size()]
 		return
 	var own_parent: bool = _sibling_list(index) == _model.children[target]
 	var count: int = _model.children[target].size()
@@ -1017,6 +1034,42 @@ func _on_node_reparented(index: int, target: int, slot: int) -> void:
 			others.append(_model.nodes[c])
 	_commands.reparent_node(_model.root, _scene_key, node, _model.path_key(index), dest,
 			SceneModel.insert_index_for(others, slot))
+
+
+## v0.8.1: a group drag (no R) was dropped: store every member's new position.
+func _on_group_moved(values: Dictionary) -> void:
+	if _model == null or _commands == null:
+		return
+	var items: Array[Dictionary] = []
+	for k: Variant in values:
+		var i: int = int(k)
+		if i <= 0 or i >= _model.size() or not is_instance_valid(_model.nodes[i]):
+			continue
+		items.append({"node": _model.nodes[i], "path": _model.path_key(i), "value": values[k]})
+	_commands.move_nodes(_model.root, _scene_key, items)
+
+
+## v0.8.1: a group R-drag was released in a range: move them all as one block.
+func _on_group_reparented(members: PackedInt32Array, target: int, slot: int) -> void:
+	if _model == null or _commands == null or target < 0 or target >= _model.size():
+		return
+	var parents: PackedInt32Array = LayoutEngine.parents_of(_model.children)
+	var nodes: Array[Node] = []
+	var paths := PackedStringArray()
+	for m: int in members:
+		var ok: bool = _model.can_reorder(m) if parents[m] == target else _model.can_reparent(m, target)
+		if not ok or not is_instance_valid(_model.nodes[m]):
+			_status.text = "Can't move that group there"
+			return
+		nodes.append(_model.nodes[m])
+		paths.append(_model.path_key(m))
+	var dest: Node = _model.nodes[target]
+	var others: Array[Node] = []
+	for c: int in _model.children[target]:
+		if not members.has(c):
+			others.append(_model.nodes[c])
+	var pos: int = SceneModel.block_insert_pos(dest.get_children(), nodes, others, slot)
+	_commands.reparent_nodes(_model.root, _scene_key, nodes, paths, dest, pos)
 
 
 func _on_reparent_mode_changed(on: bool) -> void:
