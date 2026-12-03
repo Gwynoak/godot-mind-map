@@ -96,10 +96,13 @@ const SETTLE_EPSILON: float = 0.25
 ## Gravity range (reparent mode) = radius * GRAVITY_SCALE + GRAVITY_PAD.
 const GRAVITY_SCALE: float = 2.4
 const GRAVITY_PAD: float = 18.0
-## Focus pan speed (1/s); a little slower than node settling.
-const PAN_RATE: float = 10.0
-## Focus Selected (v0.8.2): the selection fills about this share of the view.
+## Focus Selected (v0.8.2): the selection fills about this share of the view,
+## and v0.8.3 halves that zoom-in so the neighbours stay in view.
 const FOCUS_FILL: float = 0.45
+const FOCUS_STRENGTH: float = 0.5
+## Focus glide (v0.8.3): ease-in-out over a time that grows with the trip.
+const FOCUS_MIN_TIME: float = 0.35
+const FOCUS_MAX_TIME: float = 1.2
 ## Link order numbers (v0.8.2): biggest size as a share of the parent's
 ## radius, and the share of the gap between the circles a pill may take.
 const NUMBER_PARENT_SHARE: float = 0.4
@@ -180,6 +183,10 @@ var _pan_animating: bool = false
 # Focus glide (v0.8.2): world point to centre and zoom to reach.
 var _focus_center := Vector2.ZERO
 var _focus_zoom: float = 1.0
+var _focus_from_center := Vector2.ZERO
+var _focus_from_zoom: float = 1.0
+var _focus_time: float = 0.0
+var _focus_duration: float = 0.5
 var _on_handle: int = -1
 
 
@@ -201,16 +208,15 @@ static func settle(from: Vector2, to: Vector2, rate: float, delta: float) -> Vec
 func _process(delta: float) -> void:
 	var busy: bool = false
 	if _pan_animating:
-		# Glide the centre in world space and the zoom in log space together.
-		var t: float = 1.0 - exp(-PAN_RATE * delta)
-		var center: Vector2 = (size * 0.5 - _offset) / _zoom
-		center = center.lerp(_focus_center, t)
-		_zoom = exp(lerpf(log(_zoom), log(_focus_zoom), t))
+		# Ease in and out: starts gently, speeds up on long trips, settles softly.
+		# Centre glides in world space, zoom in log space, on the same curve.
+		_focus_time += delta
+		var u: float = clampf(_focus_time / _focus_duration, 0.0, 1.0)
+		var e: float = ease_in_out(u)
+		var center: Vector2 = _focus_from_center.lerp(_focus_center, e)
+		_zoom = exp(lerpf(log(_focus_from_zoom), log(_focus_zoom), e))
 		_offset = size * 0.5 - center * _zoom
-		_pan_target = size * 0.5 - _focus_center * _focus_zoom
-		if _offset.distance_to(_pan_target) <= 0.5 and absf(_zoom - _focus_zoom) <= _focus_zoom * 0.002:
-			_zoom = _focus_zoom
-			_offset = _pan_target
+		if u >= 1.0:
 			_pan_animating = false
 		else:
 			busy = true
@@ -261,9 +267,15 @@ func focus_on(indices: Array[int]) -> bool:
 		first = false
 	if first:
 		return false
-	_focus_zoom = focus_zoom(size, _zoom, box, FOCUS_FILL, ZOOM_MAX)
+	# Half the v0.8.2 zoom-in: the box fills ~22% of the view, so neighbours show.
+	_focus_zoom = focus_zoom(size, _zoom, box, FOCUS_FILL * FOCUS_STRENGTH, ZOOM_MAX)
+	_focus_from_zoom = _zoom
+	_focus_from_center = (size * 0.5 - _offset) / _zoom
 	_focus_center = box.get_center()
 	_pan_target = focus_offset(size, _focus_zoom, box)
+	var trip_px: float = _focus_from_center.distance_to(_focus_center) * _zoom
+	_focus_duration = focus_duration(trip_px, _focus_zoom / _focus_from_zoom)
+	_focus_time = 0.0
 	_pan_animating = true
 	set_process(true)
 	return true
@@ -279,12 +291,38 @@ static func focus_zoom(view_size: Vector2, current: float, world_box: Rect2, fil
 	return clampf(maxf(current, fit), current, maxf(max_zoom, current))
 
 
-## Font size (px) of a link's order number: shrinks to fit [param gap_px]
-## (the screen gap between parent and child circles), never larger than a
-## share of the parent's on-screen radius ([param parent_radius] × [param zoom]).
-static func link_number_px(parent_radius: float, gap_px: float, zoom: float) -> float:
-	var cap: float = clampf(parent_radius * NUMBER_PARENT_SHARE, 6.0, 20.0) * zoom
-	return minf(cap, maxf(gap_px, 0.0) * NUMBER_GAP_SHARE)
+## Smooth ease-in-out (0..1 -> 0..1): slow start, fast middle, soft landing.
+static func ease_in_out(u: float) -> float:
+	var x: float = clampf(u, 0.0, 1.0)
+	return x * x * x * (x * (x * 6.0 - 15.0) + 10.0)
+
+
+## Focus glide time (s): longer for longer trips ([param trip_px] on screen)
+## and bigger zoom changes ([param zoom_ratio]), between the min and max.
+static func focus_duration(trip_px: float, zoom_ratio: float) -> float:
+	var steps: float = log(1.0 + maxf(trip_px, 0.0) / 300.0) / log(2.0)
+	steps += absf(log(maxf(zoom_ratio, 0.0001))) / log(2.0) * 0.5
+	return clampf(FOCUS_MIN_TIME + 0.2 * steps, FOCUS_MIN_TIME, FOCUS_MAX_TIME)
+
+
+## Font size (px) of a link's order number (v0.8.3). Full size is a share of
+## the parent's radius; it scales with the link: [param gap] (world gap between
+## the two circles) over [param ref_gap] (the auto-layout gap), so pulling a
+## child closer shrinks it smoothly and pushing it back grows it again, up to
+## the full size. It also never takes more than a share of the gap. × zoom.
+static func link_number_px(parent_radius: float, gap: float, ref_gap: float, zoom: float) -> float:
+	var full: float = clampf(parent_radius * NUMBER_PARENT_SHARE, 6.0, 20.0)
+	var g: float = maxf(gap, 0.0)
+	var ratio: float = clampf(g / maxf(ref_gap, 1.0), 0.0, 1.0)
+	return minf(full * ratio, g * NUMBER_GAP_SHARE) * zoom
+
+
+## Gap between child [param c] and its parent in the auto layout (world units).
+func _auto_gap(c: int) -> float:
+	var dist: PackedFloat32Array = _layout.get("distances", PackedFloat32Array())
+	if c >= dist.size():
+		return 1.0
+	return dist[c] - _radii[_parents[c]] - _radii[c]
 
 
 ## View offset that puts the centre of [param world_box] in the middle of a
@@ -1349,10 +1387,9 @@ func _draw() -> void:
 		if not view.intersects(seg.grow(4.0)):
 			continue
 		var width: float = maxf(1.0, _radii[i] * 0.12 * _zoom)
-		var link: Color = _style.link_color
 		if _reparent_mode and _is_dragged(i):
-			link.a *= 0.25   # this link may be about to go
-		draw_line(a, b, link, width, true)
+			continue   # v0.8.3: hidden in reparent mode, so the branch floats freely
+		draw_line(a, b, _style.link_color, width, true)
 
 	if _show_signals and not _links.is_empty():
 		_draw_signal_links(view)
@@ -1428,12 +1465,15 @@ func _draw_link_numbers(view: Rect2) -> void:
 		var kids: PackedInt32Array = preview_order if p == preview_parent else _children[p]
 		for k: int in kids.size():
 			var c: int = kids[k]
+			if _reparent_mode and _is_dragged(c):
+				continue   # its link is hidden while reparenting
 			var a: Vector2 = to_screen(_display[p])
 			var b: Vector2 = to_screen(_display[c])
 			var dir: Vector2 = (b - a).normalized()
 			var ra: float = _radii[p] * _zoom
 			var rb: float = _radii[c] * _zoom
-			var px: float = link_number_px(_radii[p], a.distance_to(b) - ra - rb, _zoom)
+			var gap_world: float = _display[p].distance_to(_display[c]) - _radii[p] - _radii[c]
+			var px: float = link_number_px(_radii[p], gap_world, _auto_gap(c), _zoom)
 			if px < NUMBER_FLOOR_PX:
 				continue
 			var mid: Vector2 = (a + dir * ra + b - dir * rb) * 0.5

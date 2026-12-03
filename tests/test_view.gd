@@ -48,11 +48,25 @@ func test_focus_zoom() -> void:
 	check_near(MapCanvas.focus_zoom(view, 3.0, mid, 0.45, 8.0), 3.0, "never zooms out from a closer view")
 
 
-## v0.8.2: link numbers shrink to fit the gap and are capped by the parent's size.
+## v0.8.3: link numbers scale with the link (gap vs auto gap), capped by the parent.
 func test_link_number_px() -> void:
-	var big_gap: float = MapCanvas.link_number_px(40.0, 500.0, 1.0)
-	check_near(big_gap, 16.0, "long link: capped at 40% of the parent radius")
-	check_near(MapCanvas.link_number_px(10.0, 500.0, 1.0), 6.0, "small parent: 6 px floor for the cap")
-	check_near(MapCanvas.link_number_px(40.0, 10.0, 1.0), 6.0, "short link: shrinks to 60% of the gap")
-	check_near(MapCanvas.link_number_px(40.0, -5.0, 1.0), 0.0, "overlapping circles: nothing")
-	check_near(MapCanvas.link_number_px(40.0, 500.0, 2.0), 32.0, "cap scales with zoom")
+	check_near(MapCanvas.link_number_px(40.0, 200.0, 200.0, 1.0), 16.0, "auto length: full size = 40% of the parent radius")
+	check_near(MapCanvas.link_number_px(40.0, 400.0, 200.0, 1.0), 16.0, "longer than auto: still capped")
+	check_near(MapCanvas.link_number_px(40.0, 100.0, 200.0, 1.0), 8.0, "half the length: half the size")
+	check_near(MapCanvas.link_number_px(10.0, 200.0, 200.0, 1.0), 6.0, "small parent: 6 px floor for the full size")
+	check_near(MapCanvas.link_number_px(40.0, 5.0, 10.0, 1.0), 3.0, "never more than 60% of the gap")
+	check_near(MapCanvas.link_number_px(40.0, -5.0, 200.0, 1.0), 0.0, "overlapping circles: nothing")
+	check_near(MapCanvas.link_number_px(40.0, 200.0, 200.0, 2.0), 32.0, "scales with zoom")
+
+
+## v0.8.3: Focus glide eases in and out and takes longer for longer trips.
+func test_focus_glide_timing() -> void:
+	check_near(MapCanvas.ease_in_out(0.0), 0.0, "starts at 0")
+	check_near(MapCanvas.ease_in_out(1.0), 1.0, "ends at 1")
+	check_near(MapCanvas.ease_in_out(0.5), 0.5, "symmetric")
+	check(MapCanvas.ease_in_out(0.1) < 0.02, "gentle start")
+	var short: float = MapCanvas.focus_duration(50.0, 1.0)
+	var long: float = MapCanvas.focus_duration(5000.0, 1.0)
+	check(long > short, "longer trip, longer glide (%f vs %f)" % [long, short])
+	check(MapCanvas.focus_duration(1.0e7, 1000.0) <= 1.2 + 0.0001, "capped at the max time")
+	check(MapCanvas.focus_duration(0.0, 1.0) >= 0.35 - 0.0001, "at least the min time")

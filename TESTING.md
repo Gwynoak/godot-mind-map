@@ -10,11 +10,26 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72, v0.8.1: 75, v0.8.2: 77 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72, v0.8.1: 75, v0.8.2: 77, v0.8.3: 78 tests).
 
 ---
 
-## v0.8.2: visual polish (current)
+## v0.8.3: polish fixes from the v0.8.2 test (current)
+
+Setup: `samples/small.tscn` and `samples/large.tscn`, Mind Map tab.
+
+1. **Tests:** 78 tests, 78 passed.
+2. **Focus zoom is gentler:** in `large.tscn`, Frame All (F), select a deep node, *Focus Selected*: it zooms in about half as far as v0.8.2; the node, its children and its immediate neighbours (parent, nearby siblings) are visible.
+3. **Focus glide feel:** the glide starts slowly, speeds up, and settles softly. Short hops are quick (~⅓ s); a long trip across `large.tscn` takes longer (up to ~1 s) but moves faster in the middle.
+4. **Focus never zooms out / interrupt:** as in v0.8.2 items 5 and 7.
+5. **R hides the parent link:** drag a node and hold R (or hold R first): its link to its parent (and that link's number) disappears, so the branch floats freely. Release R mid-drag: the link comes back. Same for every member of a group R-drag.
+6. **After reparent / cancel:** when the node lands under a new parent, or the R-drag is cancelled, the links draw normally again.
+7. **Numbers follow link length:** drag a child slowly towards its parent (plain drag): its number shrinks steadily all the way in, not only at the end. Drag it back out: it grows back to full size at its normal distance, and stays capped farther out.
+8. **Untouched links:** numbers on links at their normal length look as in v0.8.2 (size tied to the parent, scales with zoom).
+
+---
+
+## v0.8.2: visual polish
 
 Setup: `samples/small.tscn` and `samples/large.tscn`, Mind Map tab.
 

@@ -24,7 +24,7 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 | Link numbers | Every link shows the child's order (1, 2, 3…) |
 | Hover a node with children, click its **−** | Collapse it: its branch folds away and it shows a **+N** pill |
 | Click a **+N** pill | Expand the node again (children grow back out) |
-| *Focus Selected* | Glide and zoom the map to the selected node(s) (a single node with its children); never zooms out |
+| *Focus Selected* | Glide and zoom the map to the selected node(s) (a single node with its children), keeping neighbours in view; eases in and out; never zooms out |
 | *Expand All* / *Collapse All* | Open everything / fold every node with children except the root |
 | Violet arrows | Saved signal connections, source → target (curved; "×N" when one pair has several; a loop for a node connected to itself; dashed when inherited from an instanced scene or an end is inside a collapsed branch). Hover one to list them in the toolbar. *Signals* toolbar toggle hides them; selecting a node dims unrelated arrows |
 | Hold **C**, drag from one node to another | Connect a signal: a live violet arrow follows the mouse; release on the receiver to open *Connect a Signal* (pick the signal, the method — existing via *Pick…* or a new one that gets a stub — Deferred / One Shot). Undoable |
