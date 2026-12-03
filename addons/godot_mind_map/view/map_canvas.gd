@@ -7,7 +7,7 @@ extends Control
 ##
 ## Ordering uses zones: while a child is dragged, its parent shows a ring of
 ## numbered zones; the siblings re-flow live, and on release the child settles
-## into the centre of its zone. Hovering a parent shows a "1" handle that turns
+## into the centre of its zone. Hovering a parent shows a ↻ rotation handle that turns
 ## the fan. Every link shows the child's order (1, 2, 3...).
 ##
 ## Positions never jump: what is drawn (_display) glides towards the layout
@@ -56,6 +56,8 @@ signal link_context_requested(link: int, screen_pos: Vector2)
 signal connect_requested(from: int, to: int)
 ## C held / released.
 signal connect_mode_changed(on: bool)
+## v0.8.2: the mouse moved onto (index) or off (-1) a fan's rotation handle.
+signal handle_hovered(index: int)
 ## v0.8.1: a group drag (no R) ended: map index -> new override value.
 signal group_moved(values: Dictionary)
 ## v0.8.1: a group R-drag was released in [param target]'s range at [param slot].
@@ -78,14 +80,13 @@ const BADGE_MIN_PX: float = 14.0
 const LABEL_BOX_PX: float = 400.0
 const DRAG_THRESHOLD_PX: float = 4.0
 const PARENT_CLEARANCE: float = 4.0
-const NUMBER_MIN_PX: float = 8.0
 const HANDLE_RADIUS_PX: float = 10.0
 const HANDLE_GAP_PX: float = 14.0
 const HANDLE_KEEP_PX: float = 40.0
 const ZONE_ARC_STEP: float = 0.08
 const COLLAPSE_RADIUS_PX: float = 9.0
 const COLLAPSE_GAP_PX: float = 12.0
-## If the "1" handle is within this angle of straight up, the pill shifts.
+## If the ↻ rotation handle is within this angle of straight up, the pill shifts.
 const PILL_AVOID_ANGLE: float = 0.55
 const PILL_AVOID_SHIFT: float = 0.95
 ## Settling speed (1/s): higher = faster. ~14 settles in about a quarter second.
@@ -97,6 +98,13 @@ const GRAVITY_SCALE: float = 2.4
 const GRAVITY_PAD: float = 18.0
 ## Focus pan speed (1/s); a little slower than node settling.
 const PAN_RATE: float = 10.0
+## Focus Selected (v0.8.2): the selection fills about this share of the view.
+const FOCUS_FILL: float = 0.45
+## Link order numbers (v0.8.2): biggest size as a share of the parent's
+## radius, and the share of the gap between the circles a pill may take.
+const NUMBER_PARENT_SHARE: float = 0.4
+const NUMBER_GAP_SHARE: float = 0.6
+const NUMBER_FLOOR_PX: float = 5.0
 
 enum Gesture { NONE, PAN, NODE_PRESS, NODE_DRAG, ROTATE, CONNECT }
 
@@ -140,7 +148,7 @@ var _grab_offset := Vector2.ZERO
 var _drag_value := Vector2.ZERO
 var _drag_order: int = -1
 var _drag_start_order := PackedInt32Array()
-# Parent whose "1" handle (and collapse button) is shown on hover, or -1.
+# Parent whose ↻ rotation handle (and collapse button) is shown on hover, or -1.
 var _handle_owner: int = -1
 var _rotate_start_angle: float = 0.0
 var _rotate_start_value: float = 0.0
@@ -169,6 +177,10 @@ var _group_values: Dictionary = {}    # index -> override value being previewed
 # Smooth pan (Focus): target offset while gliding.
 var _pan_target := Vector2.ZERO
 var _pan_animating: bool = false
+# Focus glide (v0.8.2): world point to centre and zoom to reach.
+var _focus_center := Vector2.ZERO
+var _focus_zoom: float = 1.0
+var _on_handle: int = -1
 
 
 func _init() -> void:
@@ -189,8 +201,15 @@ static func settle(from: Vector2, to: Vector2, rate: float, delta: float) -> Vec
 func _process(delta: float) -> void:
 	var busy: bool = false
 	if _pan_animating:
-		_offset = settle(_offset, _pan_target, PAN_RATE, delta)
-		if _offset.distance_to(_pan_target) <= 0.5:
+		# Glide the centre in world space and the zoom in log space together.
+		var t: float = 1.0 - exp(-PAN_RATE * delta)
+		var center: Vector2 = (size * 0.5 - _offset) / _zoom
+		center = center.lerp(_focus_center, t)
+		_zoom = exp(lerpf(log(_zoom), log(_focus_zoom), t))
+		_offset = size * 0.5 - center * _zoom
+		_pan_target = size * 0.5 - _focus_center * _focus_zoom
+		if _offset.distance_to(_pan_target) <= 0.5 and absf(_zoom - _focus_zoom) <= _focus_zoom * 0.002:
+			_zoom = _focus_zoom
 			_offset = _pan_target
 			_pan_animating = false
 		else:
@@ -219,26 +238,53 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
-## Glide the view so [param indices] (map indices) are centred; zoom is kept.
-## Returns false when there is nothing to focus on.
+## Glide the view so [param indices] (map indices) are centred and zoomed
+## in to fill part of the view (a single node counts with its children).
+## Never zooms out. Returns false when there is nothing to focus on.
 func focus_on(indices: Array[int]) -> bool:
 	if indices.is_empty() or _display.is_empty():
 		return false
 	var box := Rect2()
 	var first: bool = true
+	var shown: Array[int] = []
 	for i: int in indices:
-		if i < 0 or i >= _display.size():
-			continue
+		if i >= 0 and i < _display.size():
+			shown.append(i)
+	var members: Array[int] = shown.duplicate()
+	if shown.size() == 1:
+		for c: int in _children[shown[0]]:
+			members.append(c)
+	for i: int in members:
 		var r: float = _radii[i]
 		var node_box := Rect2(_positions[i] - Vector2(r, r), Vector2(r, r) * 2.0)
 		box = node_box if first else box.merge(node_box)
 		first = false
 	if first:
 		return false
-	_pan_target = focus_offset(size, _zoom, box)
+	_focus_zoom = focus_zoom(size, _zoom, box, FOCUS_FILL, ZOOM_MAX)
+	_focus_center = box.get_center()
+	_pan_target = focus_offset(size, _focus_zoom, box)
 	_pan_animating = true
 	set_process(true)
 	return true
+
+
+## Zoom at which [param world_box] fills [param fill] of [param view_size]
+## (its tighter side), never below [param current] and never above [param max_zoom].
+static func focus_zoom(view_size: Vector2, current: float, world_box: Rect2, fill: float,
+		max_zoom: float) -> float:
+	var w: float = maxf(world_box.size.x, 1.0)
+	var h: float = maxf(world_box.size.y, 1.0)
+	var fit: float = minf(view_size.x * fill / w, view_size.y * fill / h)
+	return clampf(maxf(current, fit), current, maxf(max_zoom, current))
+
+
+## Font size (px) of a link's order number: shrinks to fit [param gap_px]
+## (the screen gap between parent and child circles), never larger than a
+## share of the parent's on-screen radius ([param parent_radius] × [param zoom]).
+static func link_number_px(parent_radius: float, gap_px: float, zoom: float) -> float:
+	var cap: float = clampf(parent_radius * NUMBER_PARENT_SHARE, 6.0, 20.0) * zoom
+	return minf(cap, maxf(gap_px, 0.0) * NUMBER_GAP_SHARE)
 
 
 ## View offset that puts the centre of [param world_box] in the middle of a
@@ -414,7 +460,7 @@ func _rotation_of(index: int) -> float:
 	return float(_rotations.get(index, 0.0))
 
 
-## Screen position of the "1" handle of [param index]'s fan (start of zone 1).
+## Screen position of the ↻ rotation handle of [param index]'s fan (start of zone 1).
 func _handle_screen_pos(index: int) -> Vector2:
 	var angles: PackedFloat32Array = _layout["angles"]
 	var base: float = LayoutEngine.base_angle(index, _parents, angles) + _rotation_of(index)
@@ -433,7 +479,7 @@ func _has_button(index: int) -> bool:
 
 
 ## Screen position of the collapse/expand pill: straight above the node, so
-## it never covers the name label underneath. If the node's "1" handle points
+## it never covers the name label underneath. If the node's ↻ rotation handle points
 ## up too, the pill moves to the top-right to stay clear of it.
 func _button_screen_pos(index: int) -> Vector2:
 	var up: float = -PI * 0.5
@@ -612,7 +658,7 @@ func label_anchor(index: int) -> Vector2:
 func _on_left_press(pos: Vector2) -> void:
 	if _model == null:
 		return
-	# Collapse/expand buttons, then the "1" handle, win over what's under them.
+	# Collapse/expand buttons, then the ↻ rotation handle, win over what's under them.
 	var button: int = _button_hit(pos)
 	if button > 0:
 		_gesture = Gesture.NONE
@@ -693,6 +739,14 @@ func _update_hover(pos: Vector2) -> void:
 		if pos.distance_to(center) > keep:
 			_handle_owner = -1
 	if _handle_owner != owner_before:
+		queue_redraw()
+	var on: int = -1
+	if _has_fan(_handle_owner) and pos.distance_to(_handle_screen_pos(_handle_owner)) <= HANDLE_RADIUS_PX:
+		on = _handle_owner
+	if on != _on_handle:
+		_on_handle = on
+		mouse_default_cursor_shape = Control.CURSOR_DRAG if on >= 0 else Control.CURSOR_ARROW
+		handle_hovered.emit(on)
 		queue_redraw()
 
 
@@ -1374,14 +1428,14 @@ func _draw_link_numbers(view: Rect2) -> void:
 		var kids: PackedInt32Array = preview_order if p == preview_parent else _children[p]
 		for k: int in kids.size():
 			var c: int = kids[k]
-			var px: float = clampf(_radii[c] * 0.55, 6.0, 18.0) * _zoom
-			if px < NUMBER_MIN_PX:
-				continue
 			var a: Vector2 = to_screen(_display[p])
 			var b: Vector2 = to_screen(_display[c])
 			var dir: Vector2 = (b - a).normalized()
 			var ra: float = _radii[p] * _zoom
 			var rb: float = _radii[c] * _zoom
+			var px: float = link_number_px(_radii[p], a.distance_to(b) - ra - rb, _zoom)
+			if px < NUMBER_FLOOR_PX:
+				continue
 			var mid: Vector2 = (a + dir * ra + b - dir * rb) * 0.5
 			if not view.has_point(mid):
 				continue
@@ -1566,17 +1620,37 @@ func _draw_pill(at: Vector2, text: String, fill: Color, text_color: Color) -> vo
 			HORIZONTAL_ALIGNMENT_CENTER, w, font_size, text_color)
 
 
-## The "1" handle: drag it round the parent to turn the fan of zones.
+## The rotation handle (v0.8.2: a circular arrow, was "1"): drag it round the
+## parent to turn the fan of zones.
 func _draw_handle(index: int) -> void:
 	var at: Vector2 = _handle_screen_pos(index)
 	var center: Vector2 = to_screen(_display[index])
 	var guide: Color = _style.root_outline
 	guide.a = 0.5
 	draw_line(center, at, guide, 1.0, true)
-	draw_circle(at, HANDLE_RADIUS_PX, _style.root_outline, true, -1.0, true)
-	if _style.font != null:
-		draw_string(_style.font, at + Vector2(-HANDLE_RADIUS_PX, 4.5), "1", HORIZONTAL_ALIGNMENT_CENTER,
-				HANDLE_RADIUS_PX * 2.0, 13, _style.background)
+	var fill: Color = _style.root_outline
+	if _on_handle == index:
+		fill = fill.lightened(0.25)
+	draw_circle(at, HANDLE_RADIUS_PX, fill, true, -1.0, true)
+	_draw_rotate_glyph(at, HANDLE_RADIUS_PX * 0.55, _style.background)
+
+
+## A clockwise circular arrow (↻) of radius [param r] at [param at].
+func _draw_rotate_glyph(at: Vector2, r: float, col: Color) -> void:
+	var a0: float = deg_to_rad(-60.0)
+	var a1: float = deg_to_rad(230.0)
+	draw_arc(at, r, a0, a1, 20, col, 1.8, true)
+	# Arrowhead at the end of the arc, pointing along the clockwise direction.
+	var tip: Vector2 = at + Vector2.from_angle(a1) * r
+	var tangent: Vector2 = Vector2.from_angle(a1 + PI * 0.5)
+	var normal: Vector2 = Vector2.from_angle(a1)
+	var head: float = r * 0.75
+	var pts := PackedVector2Array([
+		tip + tangent * head,
+		tip - normal * head * 0.7,
+		tip + normal * head * 0.7,
+	])
+	draw_colored_polygon(pts, col)
 
 
 func _draw_icon(node: Node, center: Vector2, r: float) -> void:

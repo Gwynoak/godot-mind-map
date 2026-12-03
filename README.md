@@ -20,11 +20,11 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 | R-drag into a range | The target glows, a ghost link joins them and a numbered slot ring shows; the angle picks the slot. Release to place it there (undoable; keeps its transform). Inside its own parent's range it's a reorder. Release outside every range to cancel |
 | Right-click a node | Menu: *Add Child Node…* (Godot's Create Node dialog), *Instantiate Child Scene…* (Godot's Quick Open), *Rename*, *Duplicate*, *Delete*. Right-click empty space to add under the root. All undoable |
 | **F2** / **Ctrl+D** / **Delete** | Rename the selected node inline / duplicate / delete the selection (map focused) |
-| Hover a parent, drag its **1** handle | Turn the parent's fan, so zone 1 starts elsewhere (undoable) |
+| Hover a parent, drag its **↻** handle | Turn the parent's fan, so zone 1 starts elsewhere (undoable) |
 | Link numbers | Every link shows the child's order (1, 2, 3…) |
 | Hover a node with children, click its **−** | Collapse it: its branch folds away and it shows a **+N** pill |
 | Click a **+N** pill | Expand the node again (children grow back out) |
-| *Focus Selected* | Glide the map to the selected node(s), keeping the zoom |
+| *Focus Selected* | Glide and zoom the map to the selected node(s) (a single node with its children); never zooms out |
 | *Expand All* / *Collapse All* | Open everything / fold every node with children except the root |
 | Violet arrows | Saved signal connections, source → target (curved; "×N" when one pair has several; a loop for a node connected to itself; dashed when inherited from an instanced scene or an end is inside a collapsed branch). Hover one to list them in the toolbar. *Signals* toolbar toggle hides them; selecting a node dims unrelated arrows |
 | Hold **C**, drag from one node to another | Connect a signal: a live violet arrow follows the mouse; release on the receiver to open *Connect a Signal* (pick the signal, the method — existing via *Pick…* or a new one that gets a stub — Deferred / One Shot). Undoable |
@@ -45,7 +45,7 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 ## How the map reads
 - The root sits in the middle. Its children fan clockwise starting at 12 o'clock.
 - Every other node fans its children forward from the link it hangs on.
-- Child order is shown by the numbers on the links and by the zones (zone 1, 2, 3… clockwise from the "1" handle).
+- Child order is shown by the numbers on the links and by the zones (zone 1, 2, 3… clockwise from the ↻ rotation handle).
 - Children are at most 75% of their parent's size and shrink further in crowded fans.
 - Outline colours: accent = scene root, warning colour = instanced scene. Badges show scripts and instances.
 - Collapsed nodes look stacked and carry a **+N** pill. Instances with Editable Children start collapsed.

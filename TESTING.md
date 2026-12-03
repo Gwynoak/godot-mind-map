@@ -10,11 +10,30 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72, v0.8.1: 75 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72, v0.8.1: 75, v0.8.2: 77 tests).
 
 ---
 
-## v0.8.1: group move / reparent (current)
+## v0.8.2: visual polish (current)
+
+Setup: `samples/small.tscn` and `samples/large.tscn`, Mind Map tab.
+
+1. **Tests:** 77 tests, 77 passed.
+2. **Rotation icon:** hover a parent with children (e.g. `Player`): the handle shows a circular arrow (↻) instead of "1". Hovering the handle itself brightens it, shows a drag cursor, and the status line says "↻ Drag to turn the fan of Player…".
+3. **Turning unchanged:** drag the ↻ handle: the fan turns as before; release keeps it; Esc cancels; Ctrl+Z undoes.
+4. **Focus zooms in (single node):** in `large.tscn`, Frame All (F), select a deep node (Scene dock or map), press *Focus Selected*: the view glides **and zooms** so the node and its children fill roughly half the view; pan and zoom move together smoothly.
+5. **Never zooms out:** zoom in very close on any node, select another nearby, press *Focus Selected*: it pans but doesn't zoom out.
+6. **Several selected:** select two distant nodes, press *Focus Selected*: both end up in view (zooms in only if they fit closer than now).
+7. **Interrupt:** press *Focus Selected* and scroll or pan mid-glide: the glide stops where you took over.
+8. **Hidden selection:** select a node inside a collapsed branch: Focus goes to the collapsed ancestor (as before), now zoomed in.
+9. **Link numbers, long links:** order numbers on long links stay a readable size tied to the parent (root's children: larger; deep, small parents: smaller). They no longer grow with the child's size.
+10. **Link numbers, short links:** drag a child (distance) very close to its parent: its number shrinks to fit between the two circles, then disappears when they touch.
+11. **Zoom:** zoom in/out: numbers scale with the zoom and hide when too small, as before.
+12. **Drag preview:** while dragging a child into another zone, the pending number still shows highlighted.
+
+---
+
+## v0.8.1: group move / reparent
 
 Setup: `samples/small.tscn`, Mind Map tab. Select several nodes with Ctrl+click on the map (or in the Scene dock), then drag one of the **selected** nodes.
 

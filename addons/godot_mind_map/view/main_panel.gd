@@ -73,7 +73,7 @@ func _init() -> void:
 	bar.add_child(frame_btn)
 	var focus_btn := Button.new()
 	focus_btn.text = "Focus Selected"
-	focus_btn.tooltip_text = "Glide the map to the selected node(s) (zoom is kept)"
+	focus_btn.tooltip_text = "Glide and zoom the map to the selected node(s); a single node is shown with its children"
 	focus_btn.flat = true
 	focus_btn.pressed.connect(_on_focus_pressed)
 	bar.add_child(focus_btn)
@@ -129,6 +129,7 @@ func _init() -> void:
 	_canvas = MapCanvas.new()
 	_canvas.set_free_placement(free_btn.button_pressed)
 	_canvas.hovered_changed.connect(_on_hovered_changed)
+	_canvas.handle_hovered.connect(_on_handle_hovered)
 	_canvas.drag_preview.connect(_on_drag_preview)
 	_canvas.node_dropped.connect(_on_node_dropped)
 	_canvas.drag_cancelled.connect(_on_drag_cancelled)
@@ -824,6 +825,15 @@ func _mode_hint() -> String:
 
 func _on_hovered_changed(index: int) -> void:
 	_update_status(index)
+
+
+## v0.8.2: hovering a fan's rotation handle explains it.
+func _on_handle_hovered(index: int) -> void:
+	if _model == null or index < 0 or index >= _model.size() or not is_instance_valid(_model.nodes[index]):
+		_update_status(-1)
+		return
+	_status.text = "↻ Drag to turn the fan of %s (its children's zones turn together; order stays)" % \
+			(_model.nodes[index] as Node).name
 
 
 ## Store overrides (by node path) -> canvas overrides (by model index).
