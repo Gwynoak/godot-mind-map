@@ -82,3 +82,22 @@ static func default_script_path(scene_path: String, node_name: String) -> String
 	if folder == "" or folder == "res:":
 		folder = "res://"
 	return folder.path_join(_identifier(node_name.replace(" ", "_")).to_snake_case() + ".gd")
+
+
+# --- Connection labels (v0.8.4) --------------------------------------------
+
+## Label text drawn along an arrow: "signal → method()".
+static func connection_text(signal_name: String, method_name: String) -> String:
+	return "%s → %s()" % [signal_name, method_name]
+
+
+## Readable connection options ("Deferred, One Shot"), or "—" for none.
+static func flags_text(flags: int) -> String:
+	var parts := PackedStringArray()
+	if flags & Object.CONNECT_DEFERRED:
+		parts.append("Deferred")
+	if flags & Object.CONNECT_ONE_SHOT:
+		parts.append("One Shot")
+	if flags & Object.CONNECT_REFERENCE_COUNTED:
+		parts.append("Reference Counted")
+	return "—" if parts.is_empty() else ", ".join(parts)

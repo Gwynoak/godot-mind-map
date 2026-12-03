@@ -168,3 +168,12 @@ func test_default_script_path() -> void:
 	check(MethodStub.default_script_path("res://samples/small.tscn", "HealthBar") == "res://samples/health_bar.gd", "next to the scene")
 	check(MethodStub.default_script_path("res://main.tscn", "Player") == "res://player.gd", "scene in the project root")
 	check(MethodStub.default_script_path("", "Enemy 2") == "res://enemy_2.gd", "unsaved scene → res://")
+
+
+## v0.8.4: label text and readable options for the connection table.
+func test_connection_label_text() -> void:
+	check(MethodStub.connection_text("pressed", "_on_pause_pressed") == "pressed → _on_pause_pressed()", "label text")
+	check(MethodStub.flags_text(0) == "—", "no options")
+	check(MethodStub.flags_text(Object.CONNECT_PERSIST) == "—", "persist isn't shown")
+	check(MethodStub.flags_text(Object.CONNECT_DEFERRED | Object.CONNECT_ONE_SHOT | Object.CONNECT_PERSIST)
+			== "Deferred, One Shot", "deferred + one shot")

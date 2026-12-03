@@ -10,11 +10,29 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72, v0.8.1: 75, v0.8.2: 77, v0.8.3: 78 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72, v0.8.1: 75, v0.8.2: 77, v0.8.3: 78, v0.8.4: 81 tests).
 
 ---
 
-## v0.8.3: polish fixes from the v0.8.2 test (current)
+## v0.8.4: connection labels + "…" table, ↻ cursor (current)
+
+Setup: `samples/small.tscn`, Mind Map tab, *Signals* on. Toolbar: new *Labels* toggle (off by default).
+
+1. **Tests:** 81 tests, 81 passed.
+2. **Labels on:** turn *Labels* on: `Player → Level` shows its name (e.g. `…_signal → _on_player_…()`) along the arrow, upright (never upside down), on a dark backing. The Player self loop and `Enemy1 → Player` are labelled too if there's room.
+3. **"…" for several:** the `Pause → Level` arrow (2 connections) shows a **"… ×2"** button instead of text (and no separate ×2).
+4. **"…" when too short:** zoom out (or drag `Pause` close to `Level`) until a single-connection label no longer fits: it turns into a "…" button; very short arrows show nothing.
+5. **Table:** click "… ×2": a *Connections: Pause → Level (2)* window lists From · Signal · To · Method · Options (Deferred / One Shot or —). Hovering the button highlights it and shows a hand cursor; the toolbar lists the connections.
+6. **Table actions:** select a row: *Go to Method* (or double-click) opens the script at the function; *Edit Connection…* opens the edit dialog; *Disconnect* removes it (Ctrl+Z restores); *Disconnect All (2)* removes both in one undo step. The window closes after an action.
+7. **Inherited rows:** in `mixed.tscn` (instance connections, if any), view-only rows are greyed; Edit/Disconnect are disabled for them.
+8. **Fade / hover:** with a node selected, labels on unrelated arrows fade with their arrows.
+9. **Off / remembered:** turn *Labels* off: back to plain arrows with "×2". Restart the editor: the toggle state is remembered (per project).
+10. **↻ cursor:** hover a parent's ↻ handle: the mouse cursor becomes a circular-arrow (↻) icon, not the 4-arrow move cursor. It stays ↻ while turning the fan, even away from the handle, and returns to the normal arrow after release, when leaving the handle, or after Esc.
+11. **Cursor cleanup:** while the ↻ cursor shows, alt-tab away and back, or switch to the 2D tab: the normal cursor is back everywhere in the editor (e.g. hovering the Help/? items shows the usual cursor).
+
+---
+
+## v0.8.3: polish fixes from the v0.8.2 test
 
 Setup: `samples/small.tscn` and `samples/large.tscn`, Mind Map tab.
 

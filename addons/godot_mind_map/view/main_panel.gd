@@ -47,6 +47,14 @@ var _connect_target: Node = null
 ## Arrow right-click menu (v0.7.3) and the connections it offers, by index.
 var _link_menu: PopupMenu
 var _link_menu_items: Array[Dictionary] = []
+## Connection table (v0.8.4): opened from an arrow's "…" button.
+var _table_dialog: AcceptDialog = null
+var _table_tree: Tree = null
+var _table_items: Array[Dictionary] = []
+var _table_go: Button = null
+var _table_edit: Button = null
+var _table_disconnect: Button = null
+var _table_all: Button = null
 ## Godot's script-create dialog (v0.7.4) and the node it attaches to.
 var _script_dialog: ScriptCreateDialog = null
 var _script_target: Node = null
@@ -111,6 +119,15 @@ func _init() -> void:
 	signals_btn.button_pressed = true
 	signals_btn.toggled.connect(_on_signals_toggled)
 	bar.add_child(signals_btn)
+	var labels_btn := Button.new()
+	labels_btn.text = "Labels"
+	labels_btn.tooltip_text = "Show each connection's name (signal → method()) along its arrow.\nArrows with several connections, or too short for the text, get a \"…\" button that opens a table"
+	labels_btn.flat = true
+	labels_btn.toggle_mode = true
+	labels_btn.button_pressed = bool(EditorInterface.get_editor_settings().get_project_metadata(
+			"godot_mind_map", "labels", false))
+	labels_btn.toggled.connect(_on_labels_toggled)
+	bar.add_child(labels_btn)
 	var free_btn := Button.new()
 	free_btn.text = "Free Placement"
 	free_btn.tooltip_text = "On: a dropped node stays where you drop it inside its zone (order never changes).\nOff: it glides to the zone centre."
@@ -128,8 +145,10 @@ func _init() -> void:
 
 	_canvas = MapCanvas.new()
 	_canvas.set_free_placement(free_btn.button_pressed)
+	_canvas.set_show_labels(labels_btn.button_pressed)
 	_canvas.hovered_changed.connect(_on_hovered_changed)
 	_canvas.handle_hovered.connect(_on_handle_hovered)
+	_canvas.link_table_requested.connect(_on_link_table_requested)
 	_canvas.drag_preview.connect(_on_drag_preview)
 	_canvas.node_dropped.connect(_on_node_dropped)
 	_canvas.drag_cancelled.connect(_on_drag_cancelled)
@@ -792,6 +811,123 @@ func _on_free_placement_toggled(on: bool) -> void:
 	EditorInterface.get_editor_settings().set_project_metadata("godot_mind_map", "free_placement", on)
 	_status.text = "Free placement on: dropped nodes stay where you drop them inside their zone" if on \
 			else "Free placement off: dropped nodes glide to their zone centre"
+
+
+## Connection labels (v0.8.4): remembered per project, like Free Placement.
+func _on_labels_toggled(on: bool) -> void:
+	_canvas.set_show_labels(on)
+	EditorInterface.get_editor_settings().set_project_metadata("godot_mind_map", "labels", on)
+	_status.text = "Connection labels on: names along the arrows, \"…\" opens a table" if on \
+			else "Connection labels off"
+
+
+# Connection table (v0.8.4) ----------------------------------------------------
+
+func _ensure_table_dialog() -> void:
+	if _table_dialog != null:
+		return
+	_table_dialog = AcceptDialog.new()
+	_table_dialog.ok_button_text = "Close"
+	var box := VBoxContainer.new()
+	_table_tree = Tree.new()
+	_table_tree.columns = 5
+	_table_tree.column_titles_visible = true
+	_table_tree.hide_root = true
+	_table_tree.select_mode = Tree.SELECT_ROW
+	_table_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var titles: PackedStringArray = ["From", "Signal", "To", "Method", "Options"]
+	for c: int in titles.size():
+		_table_tree.set_column_title(c, titles[c])
+		_table_tree.set_column_expand(c, true)
+	_table_tree.item_selected.connect(_update_table_buttons)
+	_table_tree.item_activated.connect(_on_table_action.bind(LinkAction.GO_TO))
+	box.add_child(_table_tree)
+	var row := HBoxContainer.new()
+	_table_go = Button.new()
+	_table_go.text = "Go to Method"
+	_table_go.pressed.connect(_on_table_action.bind(LinkAction.GO_TO))
+	row.add_child(_table_go)
+	_table_edit = Button.new()
+	_table_edit.text = "Edit Connection…"
+	_table_edit.pressed.connect(_on_table_action.bind(LinkAction.EDIT))
+	row.add_child(_table_edit)
+	_table_disconnect = Button.new()
+	_table_disconnect.text = "Disconnect"
+	_table_disconnect.pressed.connect(_on_table_action.bind(LinkAction.DISCONNECT))
+	row.add_child(_table_disconnect)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer)
+	_table_all = Button.new()
+	_table_all.pressed.connect(_on_table_disconnect_all)
+	row.add_child(_table_all)
+	box.add_child(row)
+	_table_dialog.add_child(box)
+	add_child(_table_dialog)
+
+
+func _on_link_table_requested(link: int, _screen_pos: Vector2) -> void:
+	_table_items = _canvas.link_items(link)
+	if _table_items.is_empty() or _model == null:
+		return
+	_ensure_table_dialog()
+	_table_tree.clear()
+	var root_item: TreeItem = _table_tree.create_item()
+	var owned_count: int = 0
+	for conn: Dictionary in _table_items:
+		var item: TreeItem = _table_tree.create_item(root_item)
+		item.set_text(0, String(conn["from_name"]))
+		item.set_text(1, String(conn["signal"]))
+		item.set_text(2, String(conn["to_name"]))
+		item.set_text(3, String(conn["method"]) + "()")
+		item.set_text(4, MethodStub.flags_text(int(conn["flags"])))
+		if bool(conn["owned"]):
+			owned_count += 1
+		else:
+			for c: int in 5:
+				item.set_custom_color(c, get_theme_color("font_disabled_color", "Editor"))
+				item.set_tooltip_text(c, "Saved in an instanced scene: view only (edit it there)")
+	var first: Dictionary = _table_items[0]
+	_table_dialog.title = "Connections: %s → %s (%d)" % [first["from_name"], first["to_name"], _table_items.size()]
+	_table_all.text = "Disconnect All (%d)" % owned_count
+	_table_all.disabled = owned_count == 0
+	var first_row: TreeItem = root_item.get_first_child()
+	if first_row != null:
+		first_row.select(0)
+	_update_table_buttons()
+	_table_dialog.popup_centered(Vector2i(Vector2(620, 280) * EditorInterface.get_editor_scale()))
+
+
+func _table_row() -> int:
+	var sel: TreeItem = _table_tree.get_selected() if _table_tree != null else null
+	return sel.get_index() if sel != null else -1
+
+
+func _update_table_buttons() -> void:
+	var k: int = _table_row()
+	var valid: bool = k >= 0 and k < _table_items.size()
+	var owned: bool = valid and bool(_table_items[k]["owned"])
+	_table_go.disabled = not valid
+	_table_edit.disabled = not owned
+	_table_disconnect.disabled = not owned
+
+
+## Run an arrow-menu action (v0.7.3) on the table's selected row.
+func _on_table_action(action: int) -> void:
+	var k: int = _table_row()
+	if k < 0 or k >= _table_items.size():
+		return
+	if action != LinkAction.GO_TO and not bool(_table_items[k]["owned"]):
+		return
+	_link_menu_items = _table_items.duplicate()
+	_table_dialog.hide()
+	_on_link_menu_id(k * LINK_ACTIONS + action)
+
+
+func _on_table_disconnect_all() -> void:
+	_link_menu_items = _table_items.duplicate()
+	_table_dialog.hide()
+	_on_link_menu_id(LINK_DISCONNECT_ALL)
 
 
 func _on_signals_toggled(on: bool) -> void:

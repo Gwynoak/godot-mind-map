@@ -58,6 +58,8 @@ signal connect_requested(from: int, to: int)
 signal connect_mode_changed(on: bool)
 ## v0.8.2: the mouse moved onto (index) or off (-1) a fan's rotation handle.
 signal handle_hovered(index: int)
+## v0.8.4: the "…" button on an arrow was clicked: show its connection table.
+signal link_table_requested(link: int, screen_pos: Vector2)
 ## v0.8.1: a group drag (no R) ended: map index -> new override value.
 signal group_moved(values: Dictionary)
 ## v0.8.1: a group R-drag was released in [param target]'s range at [param slot].
@@ -66,6 +68,7 @@ signal group_reparented(members: PackedInt32Array, target: int, slot: int)
 const SceneModel := preload("../core/scene_model.gd")
 const LayoutEngine := preload("../core/layout_engine.gd")
 const MapStyle := preload("map_style.gd")
+const MethodStub := preload("../core/method_stub.gd")
 
 const ZOOM_MIN: float = 0.02
 ## How close (screen px) the mouse must be to a signal link to hover it.
@@ -108,6 +111,11 @@ const FOCUS_MAX_TIME: float = 1.2
 const NUMBER_PARENT_SHARE: float = 0.4
 const NUMBER_GAP_SHARE: float = 0.6
 const NUMBER_FLOOR_PX: float = 5.0
+## Connection labels (v0.8.4): no label on arrows shorter than this on screen;
+## text must fit in this share of the arrow's length, else a "…" button.
+const LABEL_MIN_CURVE_PX: float = 24.0
+const LABEL_FIT_SHARE: float = 0.8
+enum LabelMode { NONE, TEXT, MORE }
 
 enum Gesture { NONE, PAN, NODE_PRESS, NODE_DRAG, ROTATE, CONNECT }
 
@@ -188,6 +196,12 @@ var _focus_from_zoom: float = 1.0
 var _focus_time: float = 0.0
 var _focus_duration: float = 0.5
 var _on_handle: int = -1
+# v0.8.4: connection labels, "…" buttons (rebuilt each draw) and the ↻ cursor.
+var _show_labels: bool = false
+var _label_buttons: Array[Dictionary] = []   # {link, center, radius}
+var _hovered_button: int = -1                 # link index of the hovered "…"
+var _rotate_cursor: Texture2D = null
+var _cursor_custom: bool = false
 
 
 func _init() -> void:
@@ -345,6 +359,13 @@ func _start_settle() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and _frame_pending:
 		frame_all()
+	elif what == NOTIFICATION_MOUSE_EXIT:
+		if _gesture != Gesture.ROTATE:
+			_on_handle = -1
+			_hovered_button = -1
+			_refresh_cursor()
+	elif what == NOTIFICATION_EXIT_TREE:
+		_release_custom_cursor()
 	elif what == NOTIFICATION_FOCUS_EXIT or what == NOTIFICATION_APPLICATION_FOCUS_OUT \
 			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_on_focus_lost()
@@ -707,6 +728,11 @@ func _on_left_press(pos: Vector2) -> void:
 		_gesture = Gesture.NONE
 		script_badge_clicked.emit(badge)
 		return
+	var table_link: int = _label_button_at(pos)
+	if table_link >= 0 and not (_connect_mode or Input.is_key_pressed(KEY_C)):
+		_gesture = Gesture.NONE
+		link_table_requested.emit(table_link, pos)
+		return
 	if _has_fan(_handle_owner) and pos.distance_to(_handle_screen_pos(_handle_owner)) <= HANDLE_RADIUS_PX:
 		_gesture = Gesture.ROTATE
 		_press_index = _handle_owner
@@ -714,6 +740,7 @@ func _on_left_press(pos: Vector2) -> void:
 		_rotate_start_angle = (pos - center).angle()
 		_rotate_start_value = float(_rotations.get(_handle_owner, 0.0))
 		_rotate_value = _rotate_start_value
+		_refresh_cursor()
 		return
 	var hit: int = hit_test(pos)
 	_click_target = hit
@@ -767,7 +794,11 @@ func _on_left_release() -> void:
 func _update_hover(pos: Vector2) -> void:
 	var hit: int = hit_test(pos)
 	_set_hovered(hit)
-	_set_hovered_link(link_hit_test(pos) if hit < 0 else -1)
+	var button: int = _label_button_at(pos) if hit < 0 else -1
+	if button != _hovered_button:
+		_hovered_button = button
+		queue_redraw()
+	_set_hovered_link(button if button >= 0 else (link_hit_test(pos) if hit < 0 else -1))
 	var owner_before: int = _handle_owner
 	if _has_fan(hit) or _has_button(hit):
 		_handle_owner = hit
@@ -783,9 +814,34 @@ func _update_hover(pos: Vector2) -> void:
 		on = _handle_owner
 	if on != _on_handle:
 		_on_handle = on
-		mouse_default_cursor_shape = Control.CURSOR_DRAG if on >= 0 else Control.CURSOR_ARROW
 		handle_hovered.emit(on)
 		queue_redraw()
+	_refresh_cursor()
+
+
+# --- Cursor (v0.8.4) ---------------------------------------------------------
+
+## ↻ cursor while over the rotation handle or turning a fan; a hand over a
+## "…" button; the normal arrow otherwise. The custom image is set on the
+## rarely used Help shape only while needed, and always released after.
+func _refresh_cursor() -> void:
+	if _on_handle >= 0 or _gesture == Gesture.ROTATE:
+		if _rotate_cursor == null:
+			var px: int = maxi(16, roundi(24.0 * get_theme_default_base_scale()))
+			_rotate_cursor = ImageTexture.create_from_image(MapStyle.rotate_cursor_image(px))
+		if not _cursor_custom:
+			Input.set_custom_mouse_cursor(_rotate_cursor, Input.CURSOR_HELP, _rotate_cursor.get_size() * 0.5)
+			_cursor_custom = true
+		mouse_default_cursor_shape = Control.CURSOR_HELP
+		return
+	_release_custom_cursor()
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _hovered_button >= 0 else Control.CURSOR_ARROW
+
+
+func _release_custom_cursor() -> void:
+	if _cursor_custom:
+		Input.set_custom_mouse_cursor(null, Input.CURSOR_HELP)
+		_cursor_custom = false
 
 
 func _zoom_at(screen_pos: Vector2, factor: float) -> void:
@@ -936,6 +992,92 @@ func _set_hovered_link(k: int) -> void:
 	queue_redraw()
 
 
+## Show/hide connection names along the arrows (v0.8.4).
+func set_show_labels(on: bool) -> void:
+	_show_labels = on
+	_hovered_button = -1
+	queue_redraw()
+
+
+## Length of a polyline (screen px).
+static func polyline_length(pts: PackedVector2Array) -> float:
+	var total: float = 0.0
+	for k: int in range(1, pts.size()):
+		total += pts[k - 1].distance_to(pts[k])
+	return total
+
+
+## How to label an arrow of [param curve_len] px carrying [param count]
+## connections whose single label is [param text_w] px wide.
+static func label_mode(text_w: float, curve_len: float, count: int) -> LabelMode:
+	if curve_len < LABEL_MIN_CURVE_PX:
+		return LabelMode.NONE
+	if count > 1 or text_w > curve_len * LABEL_FIT_SHARE:
+		return LabelMode.MORE
+	return LabelMode.TEXT
+
+
+## Link whose "…" button is under [param pos] (from the last draw), or -1.
+func _label_button_at(pos: Vector2) -> int:
+	if not _show_labels or not _show_signals or _gesture != Gesture.NONE:
+		return -1
+	for b: Dictionary in _label_buttons:
+		if pos.distance_to(Vector2(b["center"])) <= float(b["radius"]) + 2.0:
+			return int(b["link"])
+	return -1
+
+
+## Name of arrow [param k] along its curve, or a "…" button (v0.8.4).
+func _draw_link_label(k: int, pts: PackedVector2Array, col: Color, font_size: int) -> void:
+	var items: Array = _links[k]["items"]
+	var count: int = items.size()
+	var first: Dictionary = items[0]
+	var text: String = MethodStub.connection_text(String(first["signal"]), String(first["method"]))
+	var text_w: float = _style.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var mode: LabelMode = label_mode(text_w, polyline_length(pts), count)
+	if mode == LabelMode.NONE:
+		return
+	var mid_i: int = pts.size() >> 1
+	var mid: Vector2 = pts[mid_i]
+	var bg: Color = _style.background
+	bg.a = 0.88 * col.a / maxf(_style.signal_color.a, 0.01)
+	var h: float = float(font_size) * 1.4
+	var text_col: Color = _style.label_color.lerp(_style.signal_color, 0.35)
+	text_col.a = col.a
+	if mode == LabelMode.TEXT:
+		var tangent: Vector2 = pts[mini(mid_i + 1, pts.size() - 1)] - pts[maxi(mid_i - 1, 0)]
+		var ang: float = tangent.angle()
+		if ang > PI * 0.5 or ang < -PI * 0.5:
+			ang += PI   # never upside down
+		draw_set_transform(mid, ang)
+		draw_rect(Rect2(-text_w * 0.5 - 4.0, -h * 0.5, text_w + 8.0, h), bg)
+		draw_string(_style.font, Vector2(-text_w * 0.5, float(font_size) * 0.35), text,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_col)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+		return
+	# "…" button (with the count when several connections share the arrow).
+	var more: String = "…" if count == 1 else "… ×%d" % count
+	var w: float = _style.font.get_string_size(more, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 10.0
+	w = maxf(w, h)
+	var fill: Color = bg
+	var ring: Color = col
+	if k == _hovered_button:
+		fill = _style.signal_color
+		fill.a = 0.35
+		ring.a = 1.0
+	var rect := Rect2(mid - Vector2(w, h) * 0.5, Vector2(w, h))
+	draw_rect(Rect2(rect.position + Vector2(h * 0.5, 0.0), Vector2(maxf(w - h, 0.0), h)), fill)
+	draw_circle(rect.position + Vector2(h * 0.5, h * 0.5), h * 0.5, fill, true, -1.0, true)
+	draw_circle(rect.end - Vector2(h * 0.5, h * 0.5), h * 0.5, fill, true, -1.0, true)
+	draw_arc(rect.position + Vector2(h * 0.5, h * 0.5), h * 0.5, PI * 0.5, PI * 1.5, 12, ring, 1.0, true)
+	draw_arc(rect.end - Vector2(h * 0.5, h * 0.5), h * 0.5, -PI * 0.5, PI * 0.5, 12, ring, 1.0, true)
+	draw_line(rect.position + Vector2(h * 0.5, 0.0), Vector2(rect.end.x - h * 0.5, rect.position.y), ring, 1.0, true)
+	draw_line(Vector2(rect.position.x + h * 0.5, rect.end.y), rect.end - Vector2(h * 0.5, 0.0), ring, 1.0, true)
+	draw_string(_style.font, Vector2(rect.position.x, mid.y + float(font_size) * 0.35), more,
+			HORIZONTAL_ALIGNMENT_CENTER, w, font_size, text_col)
+	_label_buttons.append({"link": k, "center": mid, "radius": maxf(w, h) * 0.5})
+
+
 func _draw_signal_links(view: Rect2) -> void:
 	var any_selected: bool = not _selected.is_empty()
 	var font_size: int = clampi(int(11.0 * clampf(_zoom, 0.7, 1.5)), 9, 16)
@@ -972,6 +1114,9 @@ func _draw_signal_links(view: Rect2) -> void:
 		var left: Vector2 = tip - dir * size_px + dir.orthogonal() * size_px * 0.55
 		var right: Vector2 = tip - dir * size_px - dir.orthogonal() * size_px * 0.55
 		draw_colored_polygon(PackedVector2Array([tip, left, right]), col)
+		if _show_labels and _style.font != null:
+			_draw_link_label(k, pts, col, font_size)
+			continue
 		# "×n" when several connections share this pair.
 		var count: int = (_links[k]["items"] as Array).size()
 		if count > 1 and _style.font != null:
@@ -1340,6 +1485,8 @@ func _end_gesture() -> void:
 	_group_start = {}
 	_group_world = {}
 	_group_values = {}
+	_on_handle = -1
+	_refresh_cursor()
 
 
 ## Make [param index] and everything under it drawn exactly at its target.
@@ -1363,6 +1510,7 @@ func _is_dragged(i: int) -> bool:
 # --- Drawing --------------------------------------------------------------
 
 func _draw() -> void:
+	_label_buttons.clear()
 	if _style == null:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), _style.background)
@@ -1677,8 +1825,8 @@ func _draw_handle(index: int) -> void:
 
 ## A clockwise circular arrow (↻) of radius [param r] at [param at].
 func _draw_rotate_glyph(at: Vector2, r: float, col: Color) -> void:
-	var a0: float = deg_to_rad(-60.0)
-	var a1: float = deg_to_rad(230.0)
+	var a0: float = deg_to_rad(-30.0)
+	var a1: float = deg_to_rad(215.0)
 	draw_arc(at, r, a0, a1, 20, col, 1.8, true)
 	# Arrowhead at the end of the arc, pointing along the clockwise direction.
 	var tip: Vector2 = at + Vector2.from_angle(a1) * r
