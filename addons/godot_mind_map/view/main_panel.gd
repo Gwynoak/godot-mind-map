@@ -116,7 +116,8 @@ func _init() -> void:
 	signals_btn.tooltip_text = "Show saved signal connections as arrows (source → target)"
 	signals_btn.flat = true
 	signals_btn.toggle_mode = true
-	signals_btn.button_pressed = true
+	signals_btn.button_pressed = bool(EditorInterface.get_editor_settings().get_project_metadata(
+			"godot_mind_map", "signals", true))
 	signals_btn.toggled.connect(_on_signals_toggled)
 	bar.add_child(signals_btn)
 	var labels_btn := Button.new()
@@ -146,6 +147,7 @@ func _init() -> void:
 	_canvas = MapCanvas.new()
 	_canvas.set_free_placement(free_btn.button_pressed)
 	_canvas.set_show_labels(labels_btn.button_pressed)
+	_canvas.set_show_signals(signals_btn.button_pressed)
 	_canvas.hovered_changed.connect(_on_hovered_changed)
 	_canvas.handle_hovered.connect(_on_handle_hovered)
 	_canvas.link_table_requested.connect(_on_link_table_requested)
@@ -934,6 +936,7 @@ func _on_table_disconnect_all() -> void:
 
 func _on_signals_toggled(on: bool) -> void:
 	_canvas.set_show_signals(on)
+	EditorInterface.get_editor_settings().set_project_metadata("godot_mind_map", "signals", on)
 
 
 ## Status line for a hovered signal link: every connection it stands for.

@@ -2,7 +2,6 @@ extends "res://tests/test_base.gd"
 ## v0.2.3: the settle (float-into-place) step used for every position change.
 
 const MapCanvas := preload("res://addons/godot_mind_map/view/map_canvas.gd")
-const MapStyle := preload("res://addons/godot_mind_map/view/map_style.gd")
 
 
 func test_settle_moves_partway_without_overshoot() -> void:
@@ -81,19 +80,6 @@ func test_label_mode() -> void:
 	check(MapCanvas.label_mode(50.0, 100.0, 1) == MapCanvas.LabelMode.TEXT, "fits in 80%: text")
 	check(MapCanvas.label_mode(90.0, 100.0, 1) == MapCanvas.LabelMode.MORE, "doesn't fit: …")
 	check(MapCanvas.label_mode(10.0, 400.0, 2) == MapCanvas.LabelMode.MORE, "several connections: …")
-
-
-## v0.8.4: the ↻ cursor image is drawn (opaque arc and head, clear centre).
-func test_rotate_cursor_image() -> void:
-	var img: Image = MapStyle.rotate_cursor_image(24)
-	check(img.get_width() == 24 and img.get_height() == 24, "24 px square")
-	check(img.get_pixel(12, 12).a == 0.0, "centre is clear")
-	var opaque: int = 0
-	for y: int in 24:
-		for x: int in 24:
-			if img.get_pixel(x, y).a > 0.0:
-				opaque += 1
-	check(opaque > 60 and opaque < 400, "a ring-sized amount of pixels drawn (%d)" % opaque)
 
 
 ## v0.9: detail tiers and label sizes by zoom.

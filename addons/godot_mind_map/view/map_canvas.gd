@@ -218,8 +218,6 @@ var _nav_last_child: Dictionary = {} # parent instance id -> child instance id (
 var _show_labels: bool = false
 var _label_buttons: Array[Dictionary] = []   # {link, center, radius}
 var _hovered_button: int = -1                 # link index of the hovered "…"
-var _rotate_cursor: Texture2D = null
-var _cursor_custom: bool = false
 
 
 func _init() -> void:
@@ -377,7 +375,7 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_EXIT_TREE or (what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
 		_on_handle = -1
 		_hovered_button = -1
-		_release_custom_cursor()
+		mouse_default_cursor_shape = Control.CURSOR_ARROW
 	elif what == NOTIFICATION_FOCUS_EXIT or what == NOTIFICATION_APPLICATION_FOCUS_OUT \
 			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_on_focus_lost()
@@ -953,32 +951,30 @@ func _update_hover(pos: Vector2) -> void:
 		_on_handle = on
 		handle_hovered.emit(on)
 		queue_redraw()
-	_refresh_cursor()
+	_refresh_cursor()   # also redraws, so the ↻ badge follows the mouse
 
 
 # --- Cursor (v0.8.4) ---------------------------------------------------------
 
-## ↻ cursor while over the rotation handle or turning a fan; a hand over a
-## "…" button; the normal arrow otherwise. The custom image is set on the
-## rarely used Help shape only while needed, and always released after.
+## Cursor: a hand over a "…" button, else the normal arrow. v0.9.2: over the
+## rotation handle or while turning, a small ↻ badge is drawn next to the
+## arrow on the map itself (Godot's custom cursor showed the Help "?" in the
+## editor, FB-061), so no editor-wide cursor is ever changed.
 func _refresh_cursor() -> void:
-	if _on_handle >= 0 or _gesture == Gesture.ROTATE:
-		if _rotate_cursor == null:
-			var px: int = maxi(16, roundi(24.0 * get_theme_default_base_scale()))
-			_rotate_cursor = ImageTexture.create_from_image(MapStyle.rotate_cursor_image(px))
-		if not _cursor_custom:
-			Input.set_custom_mouse_cursor(_rotate_cursor, Input.CURSOR_HELP, _rotate_cursor.get_size() * 0.5)
-			_cursor_custom = true
-		mouse_default_cursor_shape = Control.CURSOR_HELP
-		return
-	_release_custom_cursor()
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _hovered_button >= 0 else Control.CURSOR_ARROW
+	if _on_handle >= 0 or _gesture == Gesture.ROTATE:
+		queue_redraw()
 
 
-func _release_custom_cursor() -> void:
-	if _cursor_custom:
-		Input.set_custom_mouse_cursor(null, Input.CURSOR_HELP)
-		_cursor_custom = false
+## The ↻ badge beside the mouse pointer (v0.9.2).
+func _draw_rotate_cursor_badge() -> void:
+	if not (_on_handle >= 0 or _gesture == Gesture.ROTATE):
+		return
+	var at: Vector2 = get_local_mouse_position() + Vector2(18.0, 18.0)
+	var r: float = 9.0 * get_theme_default_base_scale()
+	draw_circle(at, r + 1.5, _style.background, true, -1.0, true)
+	draw_circle(at, r, _style.root_outline, true, -1.0, true)
+	_draw_rotate_glyph(at, r * 0.55, _style.background)
 
 
 func _zoom_at(screen_pos: Vector2, factor: float) -> void:
@@ -1745,6 +1741,7 @@ func _draw() -> void:
 	if _gesture != Gesture.NODE_DRAG and _has_fan(_handle_owner):
 		_draw_handle(_handle_owner)
 	_draw_collapse_buttons(view)
+	_draw_rotate_cursor_badge()
 
 
 ## Numbered pills on each hierarchy link: the child's position among its

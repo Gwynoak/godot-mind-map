@@ -10,11 +10,25 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72, v0.8.1: 75, v0.8.2: 77, v0.8.3: 78, v0.8.4: 81, v0.9: 84, v0.9.1: 85 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72, v0.8.1: 75, v0.8.2: 77, v0.8.3: 78, v0.8.4: 81, v0.9: 84, v0.9.1: 85, v0.9.2: 84 tests — the unused cursor-image test was removed).
 
 ---
 
-## v0.9.1: keyboard navigation (current)
+## v0.9.2: remembered settings + ↻ cursor badge (current)
+
+Setup: `samples/small.tscn`, Mind Map tab.
+
+1. **Tests:** 84 tests, 84 passed (one fewer: the custom-cursor image test was removed with that code).
+2. **Signals remembered:** turn *Signals* off, restart the editor (or disable/enable the plugin): it's still off. Turn it back on: remembered too.
+3. **Labels / Free Placement:** still remembered as before.
+4. **Connect options remembered:** hold C and connect two nodes with *Deferred* and *One Shot* ticked and *Go to method* unticked. Start another connection: the same three choices are pre-set. Restart the editor: still pre-set.
+5. **Edit keeps its own flags:** right-click an arrow → *Edit Connection…*: Deferred / One Shot show that connection's flags (not the remembered ones). Saving an edit doesn't change the remembered Deferred / One Shot; *Go to method* is remembered from either.
+6. **↻ badge:** hover a parent's ↻ handle: the normal arrow cursor stays, with a small ↻ badge beside it. It follows the mouse while turning the fan (even away from the handle) and disappears on release, Esc, or leaving the handle. No "?" cursor anywhere.
+7. **"…" hand:** hovering a connection "…" button still shows the hand cursor.
+
+---
+
+## v0.9.1: keyboard navigation
 
 Setup: `samples/small.tscn`, then `large.tscn`. Click empty space on the map first so it has keyboard focus.
 

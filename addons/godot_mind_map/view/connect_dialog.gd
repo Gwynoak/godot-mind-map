@@ -112,9 +112,12 @@ func open_for(source: Node, target: Node, existing: Dictionary = {}) -> void:
 	_filter.text = ""
 	_method.text = String(existing.get("method", ""))
 	_method_auto = not editing
-	var flags: int = int(existing.get("flags", 0))
+	# v0.9.2: new connections start with the options used last time (per
+	# project); edits show the connection's own flags.
+	var flags: int = int(existing.get("flags", 0)) if editing else int(_pref("flags", 0))
 	_deferred.button_pressed = (flags & Object.CONNECT_DEFERRED) != 0
 	_one_shot.button_pressed = (flags & Object.CONNECT_ONE_SHOT) != 0
+	_go_to.button_pressed = bool(_pref("go_to", _go_to.button_pressed))
 	_fill_signals()
 	if editing:
 		for k: int in _signals.item_count:
@@ -291,6 +294,9 @@ func _on_confirmed() -> void:
 		flags |= Object.CONNECT_DEFERRED
 	if _one_shot.button_pressed:
 		flags |= Object.CONNECT_ONE_SHOT
+	if _editing.is_empty():
+		_set_pref("flags", flags)
+	_set_pref("go_to", _go_to.button_pressed)
 	connection_chosen.emit(String(sig["name"]), method_name, flags, _go_to.button_pressed)
 
 
@@ -321,3 +327,13 @@ func signal_info(signal_name: String) -> Dictionary:
 		if String(sig["name"]) == signal_name:
 			return sig
 	return {}
+
+
+## Connect dialog options remembered per project (v0.9.2), in the editor's
+## project metadata like the toolbar toggles.
+func _pref(key: String, fallback: Variant) -> Variant:
+	return EditorInterface.get_editor_settings().get_project_metadata("godot_mind_map", "connect_" + key, fallback)
+
+
+func _set_pref(key: String, value: Variant) -> void:
+	EditorInterface.get_editor_settings().set_project_metadata("godot_mind_map", "connect_" + key, value)
