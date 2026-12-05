@@ -10,11 +10,30 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72, v0.8.1: 75, v0.8.2: 77, v0.8.3: 78, v0.8.4: 81, v0.9: 84 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72, v0.8.1: 75, v0.8.2: 77, v0.8.3: 78, v0.8.4: 81, v0.9: 84, v0.9.1: 85 tests).
 
 ---
 
-## v0.9: scaling floor + semantic zoom (current)
+## v0.9.1: keyboard navigation (current)
+
+Setup: `samples/small.tscn`, then `large.tscn`. Click empty space on the map first so it has keyboard focus.
+
+1. **Tests:** 85 tests, 85 passed.
+2. **Start:** with nothing selected, press any arrow: the root is selected (green; Scene dock and Inspector follow).
+3. **Down / Up:** ↓ goes to the first child; ↑ back to the parent. ↓ again returns to the child you came up from (not always the first).
+4. **Left / Right:** ← / → step through siblings in order (1, 2, 3…), wrapping from last to first and back. At the root they do nothing.
+5. **Leaves / collapsed:** ↓ on a leaf or a collapsed node does nothing.
+6. **Space:** collapses / expands the current node; navigation carries on from it afterwards.
+7. **Home:** jumps to the root.
+8. **Status line:** after each move, the status line shows the node's details (as when hovering).
+9. **Follows off-screen:** in `large.tscn`, zoom in and navigate towards the edge: the view glides (pan only, same zoom) to keep the node in view; moves that stay on screen don't pan.
+10. **Shift+F:** focuses (glides and zooms) to the selection, like the toolbar button; **F** still frames all.
+11. **Multi-selection:** with several nodes selected (Ctrl+click), an arrow moves from the most recently navigated one (or the first) and leaves only the new node selected.
+12. **No interference:** arrows/Space don't act while renaming (F2 box), while dragging, or when the map doesn't have focus (e.g. typing in the Inspector).
+
+---
+
+## v0.9: scaling floor + semantic zoom
 
 Setup: `samples/large.tscn` (300 nodes), then `small.tscn`. Mind Map tab.
 

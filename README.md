@@ -40,6 +40,10 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 | Left-drag empty space / the root, or middle-drag | Pan |
 | Mouse wheel | Zoom (towards the cursor) |
 | **F** / *Frame All* | Fit the whole map |
+| **Shift+F** | *Focus Selected* |
+| **↑ / ↓ / ← / →** (map focused) | Keyboard navigation (v0.9.1): parent / child (the last one you came up from) / previous / next sibling, wrapping round. Selects the node (Inspector follows) and pans if it's near the edge |
+| **Home** | Select the root |
+| **Space** | Collapse / expand the current node |
 | *Reset Layout* | Put every node back in its automatic place and clear fan rotations (undoable) |
 | Hover | Shows the node's name, type, path, instance and script in the toolbar |
 

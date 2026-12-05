@@ -81,7 +81,7 @@ func _init() -> void:
 	bar.add_child(frame_btn)
 	var focus_btn := Button.new()
 	focus_btn.text = "Focus Selected"
-	focus_btn.tooltip_text = "Glide and zoom the map to the selected node(s); a single node is shown with its children"
+	focus_btn.tooltip_text = "Glide and zoom the map to the selected node(s); a single node is shown with its children (Shift+F)"
 	focus_btn.flat = true
 	focus_btn.pressed.connect(_on_focus_pressed)
 	bar.add_child(focus_btn)
@@ -164,6 +164,8 @@ func _init() -> void:
 	_canvas.empty_clicked.connect(_on_empty_clicked)
 	_canvas.context_requested.connect(_on_context_requested)
 	_canvas.shortcut_pressed.connect(_on_shortcut_pressed)
+	_canvas.nav_moved.connect(_update_status)
+	_canvas.focus_requested.connect(_on_focus_pressed)
 	_canvas.link_hovered.connect(_on_link_hovered)
 	_canvas.connect_requested.connect(_on_connect_requested)
 	_canvas.connect_mode_changed.connect(_on_connect_mode_changed)

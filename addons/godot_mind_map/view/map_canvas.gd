@@ -64,6 +64,10 @@ signal link_table_requested(link: int, screen_pos: Vector2)
 signal group_moved(values: Dictionary)
 ## v0.8.1: a group R-drag was released in [param target]'s range at [param slot].
 signal group_reparented(members: PackedInt32Array, target: int, slot: int)
+## v0.9.1: keyboard navigation moved to [param index] (already asked to select it).
+signal nav_moved(index: int)
+## v0.9.1: Shift+F pressed: focus the selection.
+signal focus_requested
 
 const SceneModel := preload("../core/scene_model.gd")
 const LayoutEngine := preload("../core/layout_engine.gd")
@@ -118,6 +122,9 @@ const LABEL_FIT_SHARE: float = 0.8
 enum LabelMode { NONE, TEXT, MORE }
 ## Semantic zoom (v0.9): how much of a node is drawn, by its on-screen radius.
 enum Detail { DOT, ICON, FULL }
+## Keyboard navigation (v0.9.1).
+enum Nav { UP, DOWN, LEFT, RIGHT }
+const NAV_KEEP_IN_PX: float = 60.0   # pan when the target is closer than this to the edge
 const DOT_BELOW_PX: float = 5.0        # smaller than this: a coloured dot only
 const FULL_FROM_PX: float = 12.0       # from this: badges and every label
 const NODE_FLOOR_PX: float = 2.5       # never drawn (or clickable) smaller than this
@@ -205,6 +212,8 @@ var _focus_time: float = 0.0
 var _focus_duration: float = 0.5
 var _on_handle: int = -1
 var _subtree := PackedInt32Array()   # v0.9: shown descendants + hidden count, per node
+var _nav_current_id: int = 0         # v0.9.1: instance id of the node the arrows move from
+var _nav_last_child: Dictionary = {} # parent instance id -> child instance id (Down returns there)
 # v0.8.4: connection labels, "…" buttons (rebuilt each draw) and the ↻ cursor.
 var _show_labels: bool = false
 var _label_buttons: Array[Dictionary] = []   # {link, center, radius}
@@ -292,15 +301,7 @@ func focus_on(indices: Array[int]) -> bool:
 		return false
 	# Half the v0.8.2 zoom-in: the box fills ~22% of the view, so neighbours show.
 	_focus_zoom = focus_zoom(size, _zoom, box, FOCUS_FILL * FOCUS_STRENGTH, ZOOM_MAX)
-	_focus_from_zoom = _zoom
-	_focus_from_center = (size * 0.5 - _offset) / _zoom
-	_focus_center = box.get_center()
-	_pan_target = focus_offset(size, _focus_zoom, box)
-	var trip_px: float = _focus_from_center.distance_to(_focus_center) * _zoom
-	_focus_duration = focus_duration(trip_px, _focus_zoom / _focus_from_zoom)
-	_focus_time = 0.0
-	_pan_animating = true
-	set_process(true)
+	_glide_to(box.get_center(), _focus_zoom)
 	return true
 
 
@@ -659,7 +660,12 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventKey:
 		var key: InputEventKey = event
 		if key.pressed and not key.echo and key.keycode == KEY_F:
-			frame_all()
+			if key.shift_pressed:
+				focus_requested.emit()
+			else:
+				frame_all()
+			accept_event()
+		elif key.pressed and _gesture == Gesture.NONE and _nav_key(key):
 			accept_event()
 		elif key.keycode == KEY_R and not key.echo:
 			_set_reparent_mode(key.pressed)
@@ -707,6 +713,125 @@ func _missed_release(mm: InputEventMouseMotion) -> bool:
 				_end_gesture()
 				return true
 	return false
+
+
+# --- Keyboard navigation (v0.9.1) --------------------------------------------
+
+## Arrow keys, Home and Space on the focused map. Returns true when handled.
+func _nav_key(key: InputEventKey) -> bool:
+	if _model == null or _positions.is_empty() or key.is_command_or_control_pressed() or key.alt_pressed:
+		return false
+	var dir: int = -1
+	match key.keycode:
+		KEY_UP:
+			dir = Nav.UP
+		KEY_DOWN:
+			dir = Nav.DOWN
+		KEY_LEFT:
+			dir = Nav.LEFT
+		KEY_RIGHT:
+			dir = Nav.RIGHT
+		KEY_HOME:
+			if not key.echo:
+				_nav_go(0)
+			return true
+		KEY_SPACE:
+			if not key.echo:
+				var cur: int = _nav_from()
+				if cur > 0 and (_model.is_collapsed[cur] == 1 or not _children[cur].is_empty()):
+					collapse_toggled.emit(cur)
+			return true
+		_:
+			return false
+	var from: int = _nav_from()
+	if from < 0:
+		_nav_go(0)
+		return true
+	var remembered: int = -1
+	if dir == Nav.DOWN:
+		var want: int = int(_nav_last_child.get(_display_ids[from], 0))
+		if want != 0:
+			remembered = _display_ids.find(want)
+	var to: int = nav_target(_parents, _children, from, dir, remembered)
+	if to < 0:
+		return true   # nowhere to go (root has no parent, leaf has no shown children)
+	if dir == Nav.UP:
+		_nav_last_child[_display_ids[to]] = _display_ids[from]
+	_nav_go(to)
+	return true
+
+
+## Node the arrows start from: the last one navigated to while it's still
+## selected, else the first selected (or the shown node hiding a selection).
+func _nav_from() -> int:
+	var cur: int = _display_ids.find(_nav_current_id) if _nav_current_id != 0 else -1
+	if cur >= 0 and cur < _positions.size() and int(_selected.get(cur, 0)) == 1:
+		return cur
+	var best: int = -1
+	for k: Variant in _selected:
+		var i: int = int(k)
+		if i >= 0 and i < _positions.size() and (best < 0 or int(_selected[k]) < int(_selected.get(best, 3)) \
+				or (int(_selected[k]) == int(_selected[best]) and i < best)):
+			best = i
+	return best
+
+
+func _nav_go(index: int) -> void:
+	_nav_current_id = _display_ids[index] if index < _display_ids.size() else 0
+	node_clicked.emit(index, false)
+	nav_moved.emit(index)
+	ensure_visible(index)
+
+
+## Where an arrow key goes from [param current]: Up = parent, Down = a child
+## ([param remembered] if it's one, else the first), Left/Right = previous/next
+## sibling, wrapping round. -1 when there's nowhere to go.
+static func nav_target(parents: PackedInt32Array, children: Array, current: int, dir: int,
+		remembered: int = -1) -> int:
+	if current < 0 or current >= parents.size():
+		return -1
+	match dir:
+		Nav.UP:
+			return parents[current] if current > 0 else -1
+		Nav.DOWN:
+			var kids: PackedInt32Array = children[current]
+			if kids.is_empty():
+				return -1
+			return remembered if kids.has(remembered) else kids[0]
+		Nav.LEFT, Nav.RIGHT:
+			if current == 0:
+				return -1
+			var sibs: PackedInt32Array = children[parents[current]]
+			var k: int = sibs.find(current)
+			if k < 0 or sibs.size() < 2:
+				return -1
+			var step: int = -1 if dir == Nav.LEFT else 1
+			return sibs[posmod(k + step, sibs.size())]
+	return -1
+
+
+## Glide the view (pan only) so node [param index] is comfortably inside it.
+func ensure_visible(index: int) -> void:
+	if index < 0 or index >= _positions.size():
+		return
+	var inner := Rect2(Vector2.ZERO, size).grow(-NAV_KEEP_IN_PX)
+	if inner.has_area() and inner.has_point(to_screen(_positions[index])):
+		return
+	_glide_to(_positions[index], _zoom)
+
+
+## Ease the view to centre [param center] (world) at [param zoom].
+func _glide_to(center: Vector2, zoom: float) -> void:
+	_focus_from_zoom = _zoom
+	_focus_from_center = (size * 0.5 - _offset) / _zoom
+	_focus_center = center
+	_focus_zoom = zoom
+	_pan_target = size * 0.5 - center * zoom
+	var trip_px: float = _focus_from_center.distance_to(_focus_center) * _zoom
+	_focus_duration = focus_duration(trip_px, _focus_zoom / _focus_from_zoom)
+	_focus_time = 0.0
+	_pan_animating = true
+	set_process(true)
 
 
 func _edit_shortcut(key: InputEventKey) -> String:

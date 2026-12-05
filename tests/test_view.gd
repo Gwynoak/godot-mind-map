@@ -127,3 +127,21 @@ func test_place_labels() -> void:
 	check(kept == PackedByteArray([0, 1, 1, 0]), "important kept, overlapping dropped (got %s)" % str(kept))
 	kept = MapCanvas.place_labels(rects, PackedInt32Array([0, 3, 1, 2]), 96.0)
 	check(kept == PackedByteArray([1, 1, 0, 1]), "order decides (got %s)" % str(kept))
+
+
+## v0.9.1: arrow-key targets in the tree.
+func test_nav_target() -> void:
+	# 0 -> [1, 2, 3], 1 -> [4, 5]
+	var parents := PackedInt32Array([-1, 0, 0, 0, 1, 1])
+	var children: Array = [PackedInt32Array([1, 2, 3]), PackedInt32Array([4, 5]), PackedInt32Array(),
+			PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+	check(MapCanvas.nav_target(parents, children, 4, MapCanvas.Nav.UP) == 1, "up = parent")
+	check(MapCanvas.nav_target(parents, children, 0, MapCanvas.Nav.UP) == -1, "root has no parent")
+	check(MapCanvas.nav_target(parents, children, 1, MapCanvas.Nav.DOWN) == 4, "down = first child")
+	check(MapCanvas.nav_target(parents, children, 1, MapCanvas.Nav.DOWN, 5) == 5, "down = remembered child")
+	check(MapCanvas.nav_target(parents, children, 1, MapCanvas.Nav.DOWN, 3) == 4, "remembered must be a child")
+	check(MapCanvas.nav_target(parents, children, 2, MapCanvas.Nav.DOWN) == -1, "leaf: nowhere")
+	check(MapCanvas.nav_target(parents, children, 2, MapCanvas.Nav.RIGHT) == 3, "right = next sibling")
+	check(MapCanvas.nav_target(parents, children, 3, MapCanvas.Nav.RIGHT) == 1, "wraps round")
+	check(MapCanvas.nav_target(parents, children, 1, MapCanvas.Nav.LEFT) == 3, "left wraps too")
+	check(MapCanvas.nav_target(parents, children, 0, MapCanvas.Nav.LEFT) == -1, "root has no siblings")
