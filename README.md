@@ -89,3 +89,6 @@ addons/godot_mind_map/
 samples/               test scenes (small, deep, wide, large, mixed)
 tests/                 headless test runner + suites
 ```
+
+## License
+MIT, see [LICENSE](LICENSE). A copy ships inside `addons/godot_mind_map/` so it travels with the addon when you copy that folder into your project.
