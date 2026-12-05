@@ -94,3 +94,36 @@ func test_rotate_cursor_image() -> void:
 			if img.get_pixel(x, y).a > 0.0:
 				opaque += 1
 	check(opaque > 60 and opaque < 400, "a ring-sized amount of pixels drawn (%d)" % opaque)
+
+
+## v0.9: detail tiers and label sizes by zoom.
+func test_semantic_zoom_tiers() -> void:
+	check(MapCanvas.detail_tier(3.0) == MapCanvas.Detail.DOT, "tiny: dot")
+	check(MapCanvas.detail_tier(8.0) == MapCanvas.Detail.ICON, "small: icon")
+	check(MapCanvas.detail_tier(20.0) == MapCanvas.Detail.FULL, "big: full")
+	check_near(MapCanvas.label_px(40.0, 1.0, false), 16.8, "normal label size (40 * 0.42)")
+	check_near(MapCanvas.label_px(10.0, 0.5, false), 0.0, "small and far: no label")
+	check_near(MapCanvas.label_px(10.0, 0.5, true), 10.0, "landmark keeps the readable floor")
+	check_near(MapCanvas.label_px(40.0, 2.0, true), 33.6, "landmark grows with zoom like others")
+
+
+## v0.9: branch sizes (for label priority) include hidden nodes.
+func test_subtree_sizes() -> void:
+	# 0 -> 1 -> [2, 3], 0 -> 4 (collapsed, hides 5)
+	var sizes: PackedInt32Array = MapCanvas.subtree_sizes(PackedInt32Array([-1, 0, 1, 1, 0]),
+			PackedInt32Array([0, 0, 0, 0, 5]))
+	check(sizes == PackedInt32Array([10, 3, 1, 1, 6]), "sizes (got %s)" % str(sizes))
+
+
+## v0.9: labels never overlap; the most important wins.
+func test_place_labels() -> void:
+	var rects: Array[Rect2] = [
+		Rect2(0, 0, 100, 12),     # 0: overlaps 1
+		Rect2(50, 5, 100, 12),    # 1: most important
+		Rect2(300, 0, 40, 12),    # 2: alone
+		Rect2(140, 0, 30, 12),    # 3: overlaps 1 only
+	]
+	var kept: PackedByteArray = MapCanvas.place_labels(rects, PackedInt32Array([1, 0, 2, 3]), 96.0)
+	check(kept == PackedByteArray([0, 1, 1, 0]), "important kept, overlapping dropped (got %s)" % str(kept))
+	kept = MapCanvas.place_labels(rects, PackedInt32Array([0, 3, 1, 2]), 96.0)
+	check(kept == PackedByteArray([1, 1, 0, 1]), "order decides (got %s)" % str(kept))

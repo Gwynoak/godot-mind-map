@@ -49,7 +49,8 @@ A Godot editor plugin that shows the edited scene as a **radial mind map** in it
 - Child order is shown by the numbers on the links and by the zones (zone 1, 2, 3… clockwise from the ↻ rotation handle).
 - Children are at most 75% of their parent's size and shrink further in crowded fans.
 - Outline colours: accent = scene root, warning colour = instanced scene. Badges show scripts and instances.
-- Collapsed nodes look stacked and carry a **+N** pill. Instances with Editable Children start collapsed.
+- Collapsed nodes get a soft halo and carry a **+N** pill. Instances with Editable Children start collapsed.
+- **Detail follows zoom** (v0.9): far out, nodes become coloured dots (accent = root, warning = instance, green = selected); closer, icon discs; close up, badges and every label. Labels never overlap: hovered, selected, the root and bigger branches win, and branch heads keep a readable name even far out.
 
 ## Saved layout
 Each scene's map layout (manual distances, fan turns, collapsed nodes, pan/zoom) is saved about a second after each layout change (drop, fan turn, collapse, undo) and whenever the scene is saved, to

@@ -116,6 +116,14 @@ const NUMBER_FLOOR_PX: float = 5.0
 const LABEL_MIN_CURVE_PX: float = 24.0
 const LABEL_FIT_SHARE: float = 0.8
 enum LabelMode { NONE, TEXT, MORE }
+## Semantic zoom (v0.9): how much of a node is drawn, by its on-screen radius.
+enum Detail { DOT, ICON, FULL }
+const DOT_BELOW_PX: float = 5.0        # smaller than this: a coloured dot only
+const FULL_FROM_PX: float = 12.0       # from this: badges and every label
+const NODE_FLOOR_PX: float = 2.5       # never drawn (or clickable) smaller than this
+const LANDMARK_LABEL_PX: float = 10.0  # branch heads keep at least this label size
+const LABEL_PAD_PX: float = 3.0        # spacing kept between labels
+const LABEL_GRID_PX: float = 96.0      # cell size of the label overlap grid
 
 enum Gesture { NONE, PAN, NODE_PRESS, NODE_DRAG, ROTATE, CONNECT }
 
@@ -196,6 +204,7 @@ var _focus_from_zoom: float = 1.0
 var _focus_time: float = 0.0
 var _focus_duration: float = 0.5
 var _on_handle: int = -1
+var _subtree := PackedInt32Array()   # v0.9: shown descendants + hidden count, per node
 # v0.8.4: connection labels, "…" buttons (rebuilt each draw) and the ↻ cursor.
 var _show_labels: bool = false
 var _label_buttons: Array[Dictionary] = []   # {link, center, radius}
@@ -410,6 +419,7 @@ func set_data(model: SceneModel, layout: Dictionary, overrides: Dictionary, rota
 	_rotations = rotations
 	_radii = _layout.get("radii", PackedFloat32Array())
 	_parents = _layout.get("parents", PackedInt32Array())
+	_subtree = subtree_sizes(_parents, model.hidden_count)
 	_place()
 	_display = _positions.duplicate()
 	_display_ids = PackedInt64Array()
@@ -494,7 +504,7 @@ func to_world(screen: Vector2) -> Vector2:
 func hit_test(screen_pos: Vector2) -> int:
 	var world: Vector2 = to_world(screen_pos)
 	for i: int in range(_display.size() - 1, -1, -1):
-		if world.distance_to(_display[i]) <= _radii[i]:
+		if world.distance_to(_display[i]) <= maxf(_radii[i], NODE_FLOOR_PX / _zoom):
 			return i
 	return -1
 
@@ -1546,10 +1556,11 @@ func _draw() -> void:
 	if _gesture == Gesture.CONNECT:
 		_draw_connect_preview()
 
-	# Nodes.
+	# Nodes (v0.9: drawn by detail tier; labels collected, placed afterwards).
+	var labels: Array[Dictionary] = []
 	for i: int in n:
 		var center: Vector2 = to_screen(_display[i])
-		var r: float = _radii[i] * _zoom
+		var r: float = maxf(_radii[i] * _zoom, NODE_FLOOR_PX)
 		if not view.grow(r + LABEL_BOX_PX * 0.5).has_point(center):
 			continue
 		var item: Variant = _model.nodes[i]
@@ -1565,6 +1576,19 @@ func _draw() -> void:
 		if emphasised:
 			outline = _style.hover_outline
 		var sel: int = int(_selected.get(i, 0))
+		if sel == 1:
+			outline = _style.selected_color
+		_collect_label(labels, i, node, center, r, sel, emphasised)
+		if detail_tier(r) == Detail.DOT:
+			# Far out: a dot in the node's outline colour (root, instance,
+			# selected, hovered); collapsed or hiding a selection gets a ring.
+			if not view.grow(r + 6.0).has_point(center):
+				continue
+			draw_circle(center, r, outline, true, -1.0, r > 3.0)
+			if _model.is_collapsed[i] == 1 or sel == 2:
+				var ring: Color = _style.selected_color if sel == 2 else _style.root_outline
+				draw_arc(center, r + 2.0, 0.0, TAU, 12, ring, 1.5, true)
+			continue
 		if (_model.is_collapsed[i] == 1 or sel == 2) and r >= 3.0:
 			# Collapsed: a soft accent halo just outside the disc (green when a
 			# selected node is hidden inside).
@@ -1575,22 +1599,19 @@ func _draw() -> void:
 		var fill: Color = _style.node_fill
 		if sel == 1:
 			fill = _style.node_fill.lerp(_style.selected_color, 0.35)
-			outline = _style.selected_color
-		draw_circle(center, maxf(r, 1.5), fill, true, -1.0, true)
-		if sel == 1 and r < 3.0:
-			draw_arc(center, 4.0, 0.0, TAU, 12, _style.selected_color, 2.0, true)
-		if r >= 3.0:
-			var segments: int = clampi(int(r * 0.8), 12, 64)
-			var ow: float = maxf(1.0, r * 0.08)
-			if i == 0 or emphasised:
-				ow *= 1.6
-			if sel == 1:
-				ow = maxf(2.5, r * 0.14)
-			draw_arc(center, r, 0.0, TAU, segments, outline, ow, true)
+		draw_circle(center, r, fill, true, -1.0, true)
+		var segments: int = clampi(int(r * 0.8), 12, 64)
+		var ow: float = maxf(1.0, r * 0.08)
+		if i == 0 or emphasised:
+			ow *= 1.6
+		if sel == 1:
+			ow = maxf(2.5, r * 0.14)
+		draw_arc(center, r, 0.0, TAU, segments, outline, ow, true)
 		_draw_icon(node, center, r)
-		_draw_badges(i, node, center, r)
-		_draw_label(node, center, i)
+		if detail_tier(r) == Detail.FULL:
+			_draw_badges(i, node, center, r)
 
+	_draw_labels(labels)
 	_draw_link_numbers(view)
 	if _reparent_mode and _gesture == Gesture.NODE_DRAG and _reparent_target >= 0:
 		_draw_slot_ring(_reparent_target, _press_index, _reparent_slot)
@@ -1872,13 +1893,122 @@ func _draw_badges(i: int, node: Node, center: Vector2, r: float) -> void:
 			draw_texture_rect(tex2, Rect2(p2 - Vector2(s, s) * 0.5, Vector2(s, s)), false)
 
 
-func _draw_label(node: Node, center: Vector2, i: int) -> void:
-	var world_px: float = clampf(_radii[i] * 0.42, 6.0, 20.0)
-	var px: float = world_px * _zoom
-	if px < LABEL_MIN_PX or _style.font == null:
+# --- Semantic zoom (v0.9) -------------------------------------------------------
+
+## Detail tier for a node drawn [param r_px] pixels in radius.
+static func detail_tier(r_px: float) -> Detail:
+	if r_px < DOT_BELOW_PX:
+		return Detail.DOT
+	if r_px < FULL_FROM_PX:
+		return Detail.ICON
+	return Detail.FULL
+
+
+## Label font size (px) for a node of world radius [param radius] at
+## [param zoom]; 0 = no label. Ordinary labels shrink with zoom and vanish
+## below LABEL_MIN_PX; landmark labels (root, branch heads, selected,
+## hovered) keep at least LANDMARK_LABEL_PX so the map stays readable far out.
+static func label_px(radius: float, zoom: float, landmark: bool) -> float:
+	var px: float = clampf(radius * 0.42, 6.0, 20.0) * zoom
+	if landmark:
+		return maxf(px, LANDMARK_LABEL_PX)
+	return px if px >= LABEL_MIN_PX else 0.0
+
+
+## Per node: 1 + shown descendants + nodes hidden in it ([param hidden]).
+## Parents always have lower indices than their children.
+static func subtree_sizes(parents: PackedInt32Array, hidden: PackedInt32Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(parents.size())
+	for i: int in parents.size():
+		out[i] = 1 + (hidden[i] if i < hidden.size() else 0)
+	for i: int in range(parents.size() - 1, 0, -1):
+		if parents[i] >= 0:
+			out[parents[i]] += out[i]
+	return out
+
+
+## Greedy label placement: visit [param rects] in [param order] (most
+## important first) and keep each that doesn't overlap one already kept.
+## A coarse grid keeps it fast on big scenes. Returns 1 per kept rect.
+static func place_labels(rects: Array[Rect2], order: PackedInt32Array, cell: float) -> PackedByteArray:
+	var kept := PackedByteArray()
+	kept.resize(rects.size())
+	var grid: Dictionary = {}
+	for k: int in order:
+		var r: Rect2 = rects[k]
+		var x0: int = floori(r.position.x / cell)
+		var x1: int = floori(r.end.x / cell)
+		var y0: int = floori(r.position.y / cell)
+		var y1: int = floori(r.end.y / cell)
+		var clash: bool = false
+		for gx: int in range(x0, x1 + 1):
+			for gy: int in range(y0, y1 + 1):
+				for other: int in grid.get(Vector2i(gx, gy), []):
+					if rects[other].intersects(r):
+						clash = true
+						break
+				if clash:
+					break
+			if clash:
+				break
+		if clash:
+			continue
+		kept[k] = 1
+		for gx: int in range(x0, x1 + 1):
+			for gy: int in range(y0, y1 + 1):
+				var key := Vector2i(gx, gy)
+				if not grid.has(key):
+					grid[key] = []
+				(grid[key] as Array).append(k)
+	return kept
+
+
+## Queue node [param i]'s name label (drawn later by _draw_labels).
+func _collect_label(out: Array[Dictionary], i: int, node: Node, center: Vector2, r: float,
+		sel: int, emphasised: bool) -> void:
+	if _style.font == null:
+		return
+	var landmark: bool = i == 0 or emphasised or sel != 0 or _model.is_collapsed[i] == 1 \
+			or (i < _children.size() and not _children[i].is_empty())
+	var px: float = label_px(_radii[i], _zoom, landmark)
+	if px <= 0.0:
 		return
 	var font_size: int = mini(int(px), LABEL_MAX_PX)
-	var r: float = _radii[i] * _zoom
-	var baseline := Vector2(center.x - LABEL_BOX_PX * 0.5, center.y + r + float(font_size) * 1.15)
-	draw_string(_style.font, baseline, String(node.name), HORIZONTAL_ALIGNMENT_CENTER,
-			LABEL_BOX_PX, font_size, _style.label_color)
+	var text: String = String(node.name)
+	var w: float = minf(_style.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x, LABEL_BOX_PX)
+	var top: float = center.y + r + float(font_size) * 0.25
+	var rect := Rect2(center.x - w * 0.5, top, w, float(font_size) * 1.15).grow(LABEL_PAD_PX * 0.5)
+	# Priority: hovered/dragged, selected, root, then bigger branches, then bigger nodes.
+	var rank: float = float(_subtree[i]) if i < _subtree.size() else 1.0
+	rank += _radii[i] * 0.001
+	if i == 0:
+		rank += 1.0e6
+	if sel != 0:
+		rank += 2.0e6
+	if emphasised:
+		rank += 3.0e6
+	out.append({"rect": rect, "rank": rank, "text": text, "size": font_size,
+			"baseline": Vector2(center.x - LABEL_BOX_PX * 0.5, center.y + r + float(font_size) * 1.15)})
+
+
+## Draw the queued labels, most important first, skipping any that would
+## overlap one already drawn (FB-025).
+func _draw_labels(labels: Array[Dictionary]) -> void:
+	if labels.is_empty():
+		return
+	var rects: Array[Rect2] = []
+	var ranks: Array[float] = []
+	for l: Dictionary in labels:
+		rects.append(l["rect"])
+		ranks.append(float(l["rank"]))
+	var order: Array[int] = []
+	for k: int in labels.size():
+		order.append(k)
+	order.sort_custom(func(a: int, b: int) -> bool: return ranks[a] > ranks[b])
+	var kept: PackedByteArray = place_labels(rects, PackedInt32Array(order), LABEL_GRID_PX)
+	for k: int in labels.size():
+		if kept[k] == 1:
+			var l: Dictionary = labels[k]
+			draw_string(_style.font, Vector2(l["baseline"]), String(l["text"]), HORIZONTAL_ALIGNMENT_CENTER,
+					LABEL_BOX_PX, int(l["size"]), _style.label_color)

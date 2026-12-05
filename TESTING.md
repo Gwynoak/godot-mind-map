@@ -10,11 +10,28 @@ From the repo folder:
 Godot_v4.7.x-stable_win64_console.exe --headless --path . --script res://tests/run_tests.gd
 ```
 
-The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72, v0.8.1: 75, v0.8.2: 77, v0.8.3: 78, v0.8.4: 81 tests).
+The last line should read `N tests, N passed, 0 failed` (v0.1: 13, v0.2: 20, v0.2.1: 21, v0.2.2: 29, v0.2.3: 31, v0.3: 36, v0.3.1: 36, v0.4: 40, v0.5: 47, v0.5.1: 48, v0.6: 54, v0.6.1: 56, v0.6.2: 56, v0.6.3: 61, v0.6.4: 61, v0.6.5: 61, v0.6.6: 61, v0.7: 65, v0.7.1: 69, v0.7.2: 69, v0.7.3: 69, v0.7.4: 70, v0.8: 72, v0.8.1: 75, v0.8.2: 77, v0.8.3: 78, v0.8.4: 81, v0.9: 84 tests).
 
 ---
 
-## v0.8.4: connection labels + "…" table, ↻ cursor (current)
+## v0.9: scaling floor + semantic zoom (current)
+
+Setup: `samples/large.tscn` (300 nodes), then `small.tscn`. Mind Map tab.
+
+1. **Tests:** 84 tests, 84 passed.
+2. **Far out (Frame All on `large.tscn`):** small nodes are coloured **dots** (root accent, instances warning colour, normal ones outline grey); nothing disappears completely — every node is at least a small dot.
+3. **Branch names far out:** the root and nodes that have children still show a readable name (~10 px) where there's room; leaves don't. No two labels overlap.
+4. **Zoom in gradually:** dots become discs with icons, then badges (script/instance) and leaf labels appear. No popping of the layout itself, only of detail.
+5. **Label priority:** in a dense fan, hover a node whose label was hidden: its label appears (others give way). Selected nodes' labels also win.
+6. **Selection far out:** select a node (Scene dock) while zoomed out: its dot turns green and its label shows.
+7. **Collapsed far out:** collapse a branch, zoom out: its dot has a ring.
+8. **Clicking tiny nodes:** at far zoom, clicking a dot selects it (the hit area is at least the dot you see); dragging it works.
+9. **Normal zoom unchanged:** on `small.tscn` at a normal zoom, nodes look as before; labels sit under their nodes and are drawn above other nodes and links.
+10. **Performance:** pan/zoom on `large.tscn` stays smooth (no worse than v0.8.4).
+
+---
+
+## v0.8.4: connection labels + "…" table, ↻ cursor
 
 Setup: `samples/small.tscn`, Mind Map tab, *Signals* on. Toolbar: new *Labels* toggle (off by default).
 
